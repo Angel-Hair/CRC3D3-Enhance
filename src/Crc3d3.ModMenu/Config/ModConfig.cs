@@ -73,7 +73,7 @@ namespace Crc3d3.ModMenu
                 new ConfigDescription("按住自由转向的按键，默认鼠标左键。"));
             FullFreeLook = file.Bind("FirstPerson", "FullFreeLook", false,
                 new ConfigDescription("完全自由转向：取消左右角度限制（俯仰仍限制 ±85°）。"));
-            YawLimit = file.Bind("FirstPerson", "YawLimit", 60f,
+            YawLimit = file.Bind("FirstPerson", "YawLimit", 105f,
                 new ConfigDescription("自由转向时左右最大角度。", new AcceptableValueRange<float>(0f, 180f)));
             PitchUpLimit = file.Bind("FirstPerson", "PitchUpLimit", 60f,
                 new ConfigDescription("自由转向时向上最大角度。", new AcceptableValueRange<float>(0f, 85f)));
@@ -123,6 +123,7 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 
 
 

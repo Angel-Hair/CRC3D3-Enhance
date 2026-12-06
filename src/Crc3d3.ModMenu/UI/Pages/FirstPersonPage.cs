@@ -130,7 +130,7 @@ namespace Crc3d3.ModMenu
             {
                 cfg.FirstPersonEnabled.Value = true;
                 cfg.FullFreeLook.Value = false;
-                cfg.YawLimit.Value = 60f;
+                cfg.YawLimit.Value = 105f;
                 cfg.PitchUpLimit.Value = 60f;
                 cfg.PitchDownLimit.Value = 60f;
                 cfg.Recenter.Value = false;
@@ -154,6 +154,7 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 
 
 

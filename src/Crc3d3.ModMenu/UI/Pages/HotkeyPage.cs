@@ -14,11 +14,14 @@ namespace Crc3d3.ModMenu
             ModWidgets.Hint(menu, "点击“改键”后按下新的键盘键或鼠标键；Esc 取消。");
             foreach (HotkeyBinding binding in menu.Hotkeys)
             {
+                float row = ModWidgets.RowHeight(menu);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(binding.Label, menu.Style.Body, GUILayout.Width(menu.LabelWidth));
-                GUILayout.Label(binding.Value.DisplayName(), menu.Style.Detail, GUILayout.Width(menu.Style.Unit(160f)));
+                GUILayout.Label(binding.Label, menu.Style.Body, GUILayout.Width(menu.LabelWidth),
+                    GUILayout.Height(row));
+                GUILayout.Label(binding.Value.DisplayName(), menu.Style.Detail, GUILayout.Width(menu.Style.Unit(160f)),
+                    GUILayout.Height(row));
                 if (GUILayout.Button("改键", menu.Style.Button, GUILayout.Width(menu.Style.Unit(80f)),
-                        GUILayout.Height(menu.Style.ControlHeight(26f))))
+                        GUILayout.Height(row)))
                 {
                     menu.BeginCapture(binding);
                 }
