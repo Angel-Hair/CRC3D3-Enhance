@@ -1,0 +1,7 @@
+.tmp/
+**/bin/
+**/obj/
+dist/
+.vs/
+*.user
+*.suo
