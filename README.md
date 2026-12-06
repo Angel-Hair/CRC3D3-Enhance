@@ -50,6 +50,7 @@ src\Crc3d3.ModMenu\
   Game\                     各功能实现
   Patches\HarmonyPatches.cs Harmony 补丁
 build\build.ps1
+doc\开发笔记.md              逆向结论、踩坑记录、开发约定
 dist\                       发布产物
 ```
 
