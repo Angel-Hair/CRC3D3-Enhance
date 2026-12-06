@@ -135,16 +135,38 @@ namespace Crc3d3.ModMenu
                 if (vertex.y < bottom) bottom = vertex.y;
             }
             if (!float.IsFinite(top) || !float.IsFinite(bottom) || top <= bottom) return;
+            if (percent >= 99.5f) return;
 
-            float neckY = top - (top - bottom) * 0.2f;
+            float height = top - bottom;
+            float neckY = top - height * 0.2f;
             if (body.trsNeck != null)
             {
                 Vector3 localNeck = renderer.transform.InverseTransformPoint(body.trsNeck.position);
                 if (float.IsFinite(localNeck.y)) neckY = Mathf.Clamp(localNeck.y, bottom, top);
             }
-            // 让 100% 稍微裁到颈线以下，避免留下脖子根部。
-            float neckCut = Mathf.Clamp(neckY - (top - bottom) * 0.015f, bottom, top);
-            float cutY = Mathf.Lerp(top, neckCut, percent / 100f);
+
+            float chestY = neckY - height * 0.25f;
+            if (body.trsNeck != null && body.trsNeck.parent != null)
+            {
+                Vector3 localChest = renderer.transform.InverseTransformPoint(body.trsNeck.parent.position);
+                if (float.IsFinite(localChest.y)) chestY = Mathf.Clamp(localChest.y, bottom, neckY);
+            }
+
+            // 50% 的目标是肩线/颈根：裁到这里时脖子应该不再显示。
+            float neckCut = neckY - height * 0.02f;
+            if (TryBoneLocalY(body, renderer, "Bip01 L Clavicle", out float leftShoulder) &&
+                TryBoneLocalY(body, renderer, "Bip01 R Clavicle", out float rightShoulder))
+            {
+                neckCut = (leftShoulder + rightShoulder) * 0.5f + height * 0.01f;
+            }
+            neckCut = Mathf.Clamp(neckCut, bottom, top);
+            chestY = Mathf.Clamp(chestY, bottom, neckCut);
+
+            float cutY;
+            if (percent <= 50f)
+                cutY = Mathf.Lerp(chestY, neckCut, percent / 50f);
+            else
+                cutY = Mathf.Lerp(neckCut, top, (percent - 50f) / 50f);
 
             Mesh clone = UnityEngine.Object.Instantiate(original);
             clone.name = original.name + "_mod_cut";
@@ -186,6 +208,22 @@ namespace Crc3d3.ModMenu
                 Original = original,
                 Clone = clone
             });
+        }
+
+        private static bool TryBoneLocalY(TBody body, SkinnedMeshRenderer renderer, string boneName,
+            out float localY)
+        {
+            localY = 0f;
+            try
+            {
+                Transform bone = body.GetBone(boneName);
+                if (bone == null) return false;
+                Vector3 local = renderer.transform.InverseTransformPoint(bone.position);
+                if (!float.IsFinite(local.y)) return false;
+                localY = local.y;
+                return true;
+            }
+            catch { return false; }
         }
 
         private void AddFallback(SkinnedMeshRenderer renderer)

@@ -96,7 +96,7 @@ namespace Crc3d3.ModMenu
 
             if (!_bodyHideHeld) _bodyHideDraft = cfg.BodySkinHidePercent.Value;
             _bodyHideDraft = ModWidgets.SliderRow(menu, "身体皮肤裁剪高度",
-                "0=不裁，100=裁到颈部以下；按颈部骨骼锚定，松开鼠标后应用。",
+                "0%=裁到胸口，50%=裁到颈部（默认），100%=不裁；按肩线/颈部骨骼锚定，松开鼠标后应用。",
                 0f, 100f, _bodyHideDraft, "0%");
             if (Input.GetMouseButton(0))
             {
@@ -140,7 +140,7 @@ namespace Crc3d3.ModMenu
                 cfg.OffsetY.Value = 0f;
                 cfg.OffsetZ.Value = 0f;
                 cfg.HideMode.Value = 0;
-                cfg.BodySkinHidePercent.Value = 100f;
+                cfg.BodySkinHidePercent.Value = 50f;
 
                 cfg.Fov.Value = 0f;
                 cfg.Sensitivity.Value = 1f;
@@ -154,5 +154,6 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 
 

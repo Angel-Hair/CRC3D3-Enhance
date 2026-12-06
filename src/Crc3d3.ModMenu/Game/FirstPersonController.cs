@@ -41,13 +41,14 @@ namespace Crc3d3.ModMenu
         private float _pitch;
         private float _lockedYaw;
         private float _bodyYawTarget;
+        private float _idleBodyYaw;
+        private bool _wasMoving;
         private bool _freeLook;
         private float _freeLookLastHeld;
         private bool _recenter;
         private float _recenterTime;
 
         private float _headToEyeY;
-        private bool _holding;
 
         private float _romanceYawOffset;
         private float _romancePitchOffset;
@@ -111,16 +112,19 @@ namespace Crc3d3.ModMenu
         {
             FirstPersonController instance = Instance;
             if (instance == null || !instance._active || instance._mode != Mode.City) return;
-            if (player == null || player.maid != instance._maid || instance._holding) return;
+            if (player == null || player.maid != instance._maid) return;
             if (instance._freeLook || instance._recenter)
                 instance._maid.transform.rotation = Quaternion.Euler(0f, instance._lockedYaw, 0f);
+            else if (instance.IsMoving())
+                instance._maid.transform.rotation = Quaternion.Euler(0f, instance._yaw, 0f);
+            else
+                instance._maid.transform.rotation = Quaternion.Euler(0f, instance._idleBodyYaw, 0f);
         }
 
         internal static bool ShouldSkipDirection(PlayerMoveController player)
         {
             FirstPersonController instance = Instance;
             return instance != null && instance._active && instance._mode == Mode.City &&
-                   !instance._holding &&
                    instance._maid != null && player != null && player.maid == instance._maid;
         }
 
@@ -358,7 +362,6 @@ namespace Crc3d3.ModMenu
                 _head = _body.trsHead;
                 _eyeL = _body.trsEyeL;
                 _eyeR = _body.trsEyeR;
-                _holding = IsHoldingNow(player);
                 _main = player.Camera;
                 _lens = _main != null ? _main.camera : null;
                 _orbit = _main != null ? _main.GetComponent<UltimateOrbitCamera>() : null;
@@ -373,6 +376,8 @@ namespace Crc3d3.ModMenu
                 _pitch = 0f;
                 _lockedYaw = _yaw;
                 _bodyYawTarget = _yaw;
+                _idleBodyYaw = _yaw;
+                _wasMoving = false;
                 _freeLook = false;
                 _recenter = false;
                 _recenterTime = 0f;
@@ -464,7 +469,6 @@ namespace Crc3d3.ModMenu
         private void UpdateCity(float deltaTime)
         {
             if (_maid == null || _body == null) { StopInternal(true, true, "玩家对象丢失", false); return; }
-            _holding = GameProbe.Player != null && IsHoldingNow(GameProbe.Player);
             if (!_menuOpen && Cursor.lockState != CursorLockMode.Locked)
             {
                 StopInternal(true, true, "游戏释放了光标，已退出第一人称", true);
@@ -496,6 +500,7 @@ namespace Crc3d3.ModMenu
                 _recenterTime = 0f;
                 _freeLookLastHeld = Time.unscaledTime;
                 _lockedYaw = Normalize(_maid.transform.eulerAngles.y);
+                _idleBodyYaw = _lockedYaw;
                 _yaw = _lockedYaw;
                 _pitch = Mathf.Clamp(_pitch, -85f, 85f);
             }
@@ -540,13 +545,34 @@ namespace Crc3d3.ModMenu
                             _yaw = _lockedYaw;
                             _pitch = 0f;
                             _recenter = false;
+                            _idleBodyYaw = _lockedYaw;
+                            _wasMoving = false;
                         }
                     }
                 }
             }
 
-            _bodyYawTarget = _freeLook || _recenter ? _lockedYaw : _yaw;
-            if (!_holding && (_freeLook || _recenter) && _maid != null)
+            if (_freeLook || _recenter)
+            {
+                _bodyYawTarget = _lockedYaw;
+                _idleBodyYaw = _lockedYaw;
+                _wasMoving = false;
+            }
+            else if (moving)
+            {
+                _bodyYawTarget = _yaw;
+                _wasMoving = true;
+            }
+            else
+            {
+                if (_wasMoving)
+                {
+                    _idleBodyYaw = Normalize(_maid.transform.eulerAngles.y);
+                    _wasMoving = false;
+                }
+                _bodyYawTarget = _idleBodyYaw;
+            }
+            if (_freeLook || _recenter)
                 _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
             if (Time.unscaledTime >= _nextRefresh)
             {
@@ -665,7 +691,7 @@ namespace Crc3d3.ModMenu
 
         private void PresentCity()
         {
-            if (!_holding) _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
+            _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
             Vector3 right = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
             Vector3 forward = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
             Vector3 position = _head != null
@@ -891,10 +917,8 @@ namespace Crc3d3.ModMenu
 
         private void ModifyMoveVectorInternal(BaseMoveController controller, ref Vector3 vector)
         {
-            if (_holding) return;
             PlayerMoveController player = GameProbe.Player;
             if (player == null || controller != player || player.playerInput == null) return;
-            if (player.HoldingManager != null && player.HoldingManager.IsHolding) return;
             Vector2 input = player.playerInput.MoveInput;
             if (input.sqrMagnitude < 0.0001f) return;
             float speed = vector.magnitude;

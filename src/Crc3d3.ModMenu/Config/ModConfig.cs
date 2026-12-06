@@ -93,8 +93,8 @@ namespace Crc3d3.ModMenu
                 new ConfigDescription("镜头前后偏移（米，正数向前）。", new AcceptableValueRange<float>(-1f, 1f)));
             HideMode = file.Bind("FirstPerson", "HideMode", 0,
                 new ConfigDescription("隐藏模式：0=隐藏头部并裁身体皮肤，1=隐藏整个角色，2=不隐藏。", new AcceptableValueRange<int>(0, 2)));
-            BodySkinHidePercent = file.Bind("FirstPerson", "BodySkinHidePercent", 100f,
-                new ConfigDescription("身体皮肤从头顶向下裁掉的比例；0=不裁，100=裁到颈部以下。", new AcceptableValueRange<float>(0f, 100f)));
+            BodySkinHidePercent = file.Bind("FirstPerson", "BodySkinHidePercent", 50f,
+                new ConfigDescription("身体皮肤裁剪高度：0%=裁到胸口，50%=裁到颈部，100%=不裁。", new AcceptableValueRange<float>(0f, 100f)));
             Fov = file.Bind("FirstPerson", "Fov", 0f,
                 new ConfigDescription("第一人称视野角；0 表示沿用游戏镜头。", new AcceptableValueRange<float>(0f, 120f)));
             Sensitivity = file.Bind("FirstPerson", "Sensitivity", 1f,
@@ -123,5 +123,6 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 
 
