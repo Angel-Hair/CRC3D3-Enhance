@@ -31,30 +31,27 @@ namespace Crc3d3.ModMenu
         private Transform _head;
         private int _mode;
         private bool _active;
-        private bool _includeBodySkin;
 
         internal bool IsBodyHidden => _active && _mode == 1;
 
-        internal void Start(TBody body, Transform head, Maid maid, int mode, bool includeBodySkin = false)
+        internal void Start(TBody body, Transform head, Maid maid, int mode)
         {
             Stop();
             _body = body;
             _head = head;
             _mode = Mathf.Clamp(mode, 0, 2);
-            _includeBodySkin = includeBodySkin;
             _active = true;
             if (_mode == 0) RefreshHead();
             else if (_mode == 1) HideBody(maid);
         }
 
-        internal void SetMode(int mode, Maid maid, bool includeBodySkin = false)
+        internal void SetMode(int mode, Maid maid)
         {
             if (!_active) return;
             mode = Mathf.Clamp(mode, 0, 2);
-            if (mode == _mode && includeBodySkin == _includeBodySkin) return;
+            if (mode == _mode) return;
             RestoreAll();
             _mode = mode;
-            _includeBodySkin = includeBodySkin;
             if (_mode == 0) RefreshHead();
             else if (_mode == 1) HideBody(maid);
         }
@@ -71,7 +68,6 @@ namespace Crc3d3.ModMenu
             if (_head == null) return;
             _currentHead.Clear();
             Collect(_head.gameObject);
-            if (_includeBodySkin) CollectSlot(TBody.SlotID.body);
             if (_body != null && _body.goSlot != null)
             {
                 foreach (TBody.SlotID slot in HeadSlots)
@@ -190,3 +186,4 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+

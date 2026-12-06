@@ -4,6 +4,9 @@ namespace Crc3d3.ModMenu
 {
     internal sealed class FirstPersonPage : ModPage
     {
+        private float _bodyHideDraft = -1f;
+        private bool _bodyHideHeld;
+
         internal override string Title => "第一人称";
 
         internal override void Draw(ModMenu menu)
@@ -89,7 +92,22 @@ namespace Crc3d3.ModMenu
                 cfg.HideMode.Value = hide;
                 fps.RefreshHideMode();
             }
-            ModWidgets.Hint(menu, "默认会额外隐藏男主角的身体皮肤，避免第一人称视角被后脑/颈部挡住；隐藏整个角色会连衣服一起消失。");
+            ModWidgets.Hint(menu, "默认会隐藏头部并裁掉身体皮肤顶部，避免第一人称视角被后脑/颈部挡住；隐藏整个角色会连衣服一起消失。");
+
+            if (!_bodyHideHeld) _bodyHideDraft = cfg.BodySkinHidePercent.Value;
+            _bodyHideDraft = ModWidgets.SliderRow(menu, "身体皮肤裁剪高度",
+                "0=不裁，100=裁到颈部以下；按颈部骨骼锚定，松开鼠标后应用。",
+                0f, 100f, _bodyHideDraft, "0%");
+            if (Input.GetMouseButton(0))
+            {
+                _bodyHideHeld = true;
+            }
+            else
+            {
+                _bodyHideHeld = false;
+                if (!Mathf.Approximately(_bodyHideDraft, cfg.BodySkinHidePercent.Value))
+                    cfg.BodySkinHidePercent.Value = _bodyHideDraft;
+            }
             ModWidgets.EndCard();
 
             ModWidgets.BeginCard(menu);
@@ -122,6 +140,8 @@ namespace Crc3d3.ModMenu
                 cfg.OffsetY.Value = 0f;
                 cfg.OffsetZ.Value = 0f;
                 cfg.HideMode.Value = 0;
+                cfg.BodySkinHidePercent.Value = 100f;
+
                 cfg.Fov.Value = 0f;
                 cfg.Sensitivity.Value = 1f;
                 cfg.NearClip.Value = 0.05f;
@@ -134,4 +154,5 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 

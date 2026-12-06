@@ -19,6 +19,8 @@ namespace Crc3d3.ModMenu
 
         private readonly ModConfig _config;
         private readonly HeadVisibility _headVisibility = new HeadVisibility();
+        private readonly BodySkinCut _bodySkinCut = new BodySkinCut();
+
 
         private Mode _mode;
         private bool _active;
@@ -387,8 +389,9 @@ namespace Crc3d3.ModMenu
                 _nearClipCaptured = true;
 
                 SaveAndTakeCursor(!_menuOpen);
-                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value, _mode == Mode.City); }
+                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
                 catch (Exception headException) { Plugin.Log?.LogWarning("城市头部隐藏失败：" + headException.Message); }
+                ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
                 _wantRomance = false;
@@ -442,8 +445,9 @@ namespace Crc3d3.ModMenu
                 _ownsCursor = false;
                 _menuReleasedCursor = false;
 
-                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value, _mode == Mode.City); }
+                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
                 catch (Exception headException) { Plugin.Log?.LogWarning("夜战头部隐藏失败：" + headException.Message); }
+                ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
                 _wantRomance = true;
@@ -549,6 +553,7 @@ namespace Crc3d3.ModMenu
                 _nextRefresh = Time.unscaledTime + 0.15f;
                 try { _headVisibility.Refresh(_maid); }
                 catch (Exception exception) { Plugin.Log?.LogWarning("夜战头部隐藏刷新失败：" + exception.Message); }
+                RefreshBodySkinCut();
             }
         }
 
@@ -629,6 +634,7 @@ namespace Crc3d3.ModMenu
                 _nextRefresh = Time.unscaledTime + 0.15f;
                 try { _headVisibility.Refresh(_maid); }
                 catch (Exception exception) { Plugin.Log?.LogWarning("夜战头部隐藏刷新失败：" + exception.Message); }
+                RefreshBodySkinCut();
             }
         }
 
@@ -694,11 +700,48 @@ namespace Crc3d3.ModMenu
         {
             try
             {
-                if (_active && _maid != null) _headVisibility.SetMode(_config.HideMode.Value, _maid, _mode == Mode.City);
+                if (_active && _maid != null) _headVisibility.SetMode(_config.HideMode.Value, _maid);
+                ApplyBodySkinCut();
             }
             catch (Exception exception)
             {
                 Plugin.Log?.LogWarning("切换隐藏模式失败：" + exception.Message);
+            }
+        }
+
+        private void ApplyBodySkinCut()
+        {
+            try
+            {
+                if (_body == null || _maid == null)
+                {
+                    _bodySkinCut.Restore();
+                    return;
+                }
+                _bodySkinCut.Apply(_body, _maid, _config.BodySkinHidePercent.Value,
+                    _config.HideMode.Value == 0);
+            }
+            catch (Exception exception)
+            {
+                Plugin.Log?.LogWarning("应用身体皮肤裁剪失败：" + exception.Message);
+            }
+        }
+
+        private void RefreshBodySkinCut()
+        {
+            try
+            {
+                if (_body == null || _maid == null)
+                {
+                    _bodySkinCut.Restore();
+                    return;
+                }
+                _bodySkinCut.Refresh(_body, _maid, _config.BodySkinHidePercent.Value,
+                    _config.HideMode.Value == 0);
+            }
+            catch (Exception exception)
+            {
+                Plugin.Log?.LogWarning("刷新身体皮肤裁剪失败：" + exception.Message);
             }
         }
 
@@ -778,6 +821,7 @@ namespace Crc3d3.ModMenu
                 }
             }
             _nearClipCaptured = false;
+            _bodySkinCut.Restore();
             try { _headVisibility.Stop(); }
             catch (Exception exception) { Plugin.Log?.LogWarning("恢复头部隐藏失败：" + exception.Message); }
             _maid = null;
@@ -912,6 +956,7 @@ namespace Crc3d3.ModMenu
         }
     }
 }
+
 
 
 
