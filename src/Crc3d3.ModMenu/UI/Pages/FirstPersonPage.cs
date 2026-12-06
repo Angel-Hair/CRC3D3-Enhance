@@ -36,7 +36,7 @@ namespace Crc3d3.ModMenu
             bool full = ModWidgets.ToggleRow(menu, "完全自由转向", "取消左右角度限制；俯仰仍限制 ±85°。", cfg.FullFreeLook.Value);
             if (full != cfg.FullFreeLook.Value) cfg.FullFreeLook.Value = full;
 
-            float yawLimit = ModWidgets.SliderRow(menu, "左右限制", "自由转向时相对身体的最大左右角度。", 0f, 180f,
+            float yawLimit = ModWidgets.SliderRow(menu, "左右限制", "自由转向和站定不动时，镜头相对身体的最大左右角度。", 0f, 180f,
                 cfg.YawLimit.Value, "0°");
             if (!Mathf.Approximately(yawLimit, cfg.YawLimit.Value)) cfg.YawLimit.Value = yawLimit;
 

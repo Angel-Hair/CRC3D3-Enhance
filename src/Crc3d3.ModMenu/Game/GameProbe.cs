@@ -97,7 +97,25 @@ namespace Crc3d3.ModMenu
             }
         }
 
-        internal static bool HasCameraChase()
+        private const float ChaseCheckInterval = 0.2f;
+        private static float _chaseNextCheck;
+        private static float _chaseLogAt;
+        private static int _chaseScanCount;
+        private static bool _chaseActive;
+
+        internal static bool DebugEnabled;
+
+        internal static bool HasCameraChase(bool force)
+        {
+            float now = Time.unscaledTime;
+            if (!force && now < _chaseNextCheck) return _chaseActive;
+            _chaseNextCheck = now + ChaseCheckInterval;
+            _chaseActive = ScanCameraChase();
+            if (DebugEnabled) CountChaseScan(now);
+            return _chaseActive;
+        }
+
+        private static bool ScanCameraChase()
         {
             try
             {
@@ -107,6 +125,20 @@ namespace Crc3d3.ModMenu
             }
             catch { }
             return false;
+        }
+
+        private static void CountChaseScan(float now)
+        {
+            if (_chaseLogAt <= 0f)
+            {
+                _chaseLogAt = now + 1f;
+                return;
+            }
+            _chaseScanCount++;
+            if (now < _chaseLogAt) return;
+            Plugin.Log?.LogInfo("[Probe] 追走相机扫描 " + _chaseScanCount + " 次/秒");
+            _chaseScanCount = 0;
+            _chaseLogAt = now + 1f;
         }
 
         internal static bool IsPointerOverUi()

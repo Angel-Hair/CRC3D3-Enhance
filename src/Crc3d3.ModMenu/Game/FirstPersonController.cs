@@ -81,8 +81,6 @@ namespace Crc3d3.ModMenu
         }
 
         internal static bool IsActive => Instance != null && Instance._active;
-        internal bool FreeLookActive => _freeLook;
-        internal Mode CurrentMode => _mode;
         internal string CityDiagnostic { get; private set; } = "未检测";
         internal string RomanceDiagnostic { get; private set; } = "未检测";
 
@@ -180,6 +178,7 @@ namespace Crc3d3.ModMenu
         {
             if (!GameProbe.IsReady) return;
             _debug = _config.Debug.Value;
+            GameProbe.DebugEnabled = _debug;
 
             if (_active && (_maid == null || !_maid.gameObject.scene.isLoaded ||
                             _maid.gameObject.scene.handle != _sceneHandle))
@@ -199,7 +198,8 @@ namespace Crc3d3.ModMenu
                 return;
             }
 
-            bool cityOk = TryCity(out string cityReason);
+            bool toggleDown = !_menuOpen && _config.ToggleHotkey.IsDown();
+            bool cityOk = TryCity(toggleDown, out string cityReason);
             bool romanceOk = TryRomance(out Maid romanceActor, out string romanceReason);
             CityDiagnostic = cityOk ? "可用" : cityReason;
             RomanceDiagnostic = romanceOk ? "可用" : romanceReason;
@@ -211,7 +211,7 @@ namespace Crc3d3.ModMenu
                 _romanceAutoSuppressed = false;
             }
 
-            if (!_menuOpen && _config.ToggleHotkey.IsDown())
+            if (toggleDown)
             {
                 if (_active)
                 {
@@ -281,7 +281,7 @@ namespace Crc3d3.ModMenu
             }
         }
 
-        private bool TryCity(out string reason)
+        private bool TryCity(bool forceChase, out string reason)
         {
             reason = string.Empty;
             try
@@ -313,7 +313,12 @@ namespace Crc3d3.ModMenu
                 CameraMain camera = player.Camera;
                 if (!GameProbe.CameraUsable(camera)) { reason = "主相机不可用"; return false; }
                 if (GameProbe.HasCameraTween(camera)) { reason = "相机正在补间"; return false; }
-                if (GameProbe.HasCameraChase()) { reason = "相机正在追踪"; return false; }
+                // 追走相机要遍历全部对象，只在激活、开菜单或按切换键时才查。
+                if ((_active || ModMenu.IsOpen || forceChase) && GameProbe.HasCameraChase(forceChase))
+                {
+                    reason = "相机正在追踪";
+                    return false;
+                }
                 if (GameProbe.IsPhotoModeActive) { reason = "拍照模式占用相机"; return false; }
                 if (GameProbe.IsNativeFpsActive) { reason = "原生 FPSCamera 正在使用相机"; return false; }
                 return true;
@@ -571,6 +576,14 @@ namespace Crc3d3.ModMenu
                     _wasMoving = false;
                 }
                 _bodyYawTarget = _idleBodyYaw;
+                // 站定时身体冻结在 _idleBodyYaw，镜头相对身体的左右偏转才需要限位。
+                if (!_config.FullFreeLook.Value)
+                {
+                    float limit = Mathf.Clamp(_config.YawLimit.Value, 0f, 180f);
+                    float delta = Mathf.DeltaAngle(_idleBodyYaw, _yaw);
+                    if (Mathf.Abs(delta) > limit)
+                        _yaw = Normalize(_idleBodyYaw + Mathf.Sign(delta) * limit);
+                }
             }
             if (_freeLook || _recenter)
                 _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
@@ -892,7 +905,7 @@ namespace Crc3d3.ModMenu
                 {
                     if (field) Cursor.lockState = CursorLockMode.Locked;
                     else Cursor.lockState = CursorLockMode.None;
-                    Cursor.visible = true;
+                    Cursor.visible = !field;
                 }
                 return;
             }
@@ -906,7 +919,7 @@ namespace Crc3d3.ModMenu
                 if (forceFieldLock)
                 {
                     Cursor.lockState = field ? CursorLockMode.Locked : CursorLockMode.None;
-                    Cursor.visible = true;
+                    Cursor.visible = !field;
                     return;
                 }
                 Cursor.lockState = _savedLock;

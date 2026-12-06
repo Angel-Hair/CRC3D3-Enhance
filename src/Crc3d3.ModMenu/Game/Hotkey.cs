@@ -92,15 +92,12 @@ namespace Crc3d3.ModMenu
 
         private static KeyCode ParseKey(string text)
         {
-            switch (text.ToLowerInvariant())
-            {
-                case "mouse0": case "leftmouse": case "lmb": return KeyCode.Mouse0;
-                case "mouse1": case "rightmouse": case "rmb": return KeyCode.Mouse1;
-                case "mouse2": case "middlemouse": case "mmb": return KeyCode.Mouse2;
-                case "ctrl": case "control": return KeyCode.LeftControl;
-                case "shift": return KeyCode.LeftShift;
-                case "alt": return KeyCode.LeftAlt;
-            }
+            if (Same(text, "mouse0") || Same(text, "leftmouse") || Same(text, "lmb")) return KeyCode.Mouse0;
+            if (Same(text, "mouse1") || Same(text, "rightmouse") || Same(text, "rmb")) return KeyCode.Mouse1;
+            if (Same(text, "mouse2") || Same(text, "middlemouse") || Same(text, "mmb")) return KeyCode.Mouse2;
+            if (Same(text, "ctrl") || Same(text, "control")) return KeyCode.LeftControl;
+            if (Same(text, "shift")) return KeyCode.LeftShift;
+            if (Same(text, "alt")) return KeyCode.LeftAlt;
             if (Enum.TryParse(text, true, out KeyCode key)) return key;
             if (text.Length == 1 && char.IsLetter(text[0]))
                 return (KeyCode)Enum.Parse(typeof(KeyCode), char.ToUpperInvariant(text[0]).ToString());
@@ -108,6 +105,9 @@ namespace Crc3d3.ModMenu
                 return (KeyCode)Enum.Parse(typeof(KeyCode), "Alpha" + text);
             return KeyCode.None;
         }
+
+        private static bool Same(string text, string token) =>
+            string.Equals(text, token, StringComparison.OrdinalIgnoreCase);
 
         private static string KeyName(KeyCode key)
         {

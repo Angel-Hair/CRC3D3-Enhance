@@ -32,8 +32,6 @@ namespace Crc3d3.ModMenu
         private int _mode;
         private bool _active;
 
-        internal bool IsBodyHidden => _active && _mode == 1;
-
         internal void Start(TBody body, Transform head, Maid maid, int mode)
         {
             Stop();

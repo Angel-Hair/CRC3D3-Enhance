@@ -20,8 +20,6 @@ namespace Crc3d3.ModMenu
         private float _percent = -1f;
         private bool _enabled;
 
-        internal bool IsApplied => _entries.Count > 0;
-
         internal void Apply(TBody body, Maid maid, float percent, bool enabled)
         {
             percent = Mathf.Clamp(percent, 0f, 100f);

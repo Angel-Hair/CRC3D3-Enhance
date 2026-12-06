@@ -67,14 +67,5 @@ namespace Crc3d3.ModMenu
             }
             catch { return 0; }
         }
-
-        internal static bool IsControllerActive
-        {
-            get
-            {
-                try { return PlayController.Active != null; }
-                catch { return false; }
-            }
-        }
     }
 }

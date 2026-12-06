@@ -39,9 +39,31 @@ namespace Crc3d3.ModMenu
         internal readonly ConfigEntry<bool> RomanceFreeLook;
         internal readonly ConfigEntry<bool> Debug;
 
-        internal Hotkey MenuHotkey => Hotkey.Parse(MenuKey.Value, new Hotkey(UnityEngine.KeyCode.F12));
-        internal Hotkey ToggleHotkey => Hotkey.Parse(ToggleKey.Value, new Hotkey(UnityEngine.KeyCode.V));
-        internal Hotkey FreeLookHotkey => Hotkey.Parse(FreeLookKey.Value, new Hotkey(UnityEngine.KeyCode.Mouse0));
+        internal Hotkey MenuHotkey => _menuHotkey.Get(MenuKey.Value, UnityEngine.KeyCode.F12);
+        internal Hotkey ToggleHotkey => _toggleHotkey.Get(ToggleKey.Value, UnityEngine.KeyCode.V);
+        internal Hotkey FreeLookHotkey => _freeLookHotkey.Get(FreeLookKey.Value, UnityEngine.KeyCode.Mouse0);
+
+        private readonly HotkeyCache _menuHotkey = new HotkeyCache();
+        private readonly HotkeyCache _toggleHotkey = new HotkeyCache();
+        private readonly HotkeyCache _freeLookHotkey = new HotkeyCache();
+
+        private sealed class HotkeyCache
+        {
+            private string _raw;
+            private bool _ready;
+            private Hotkey _value;
+
+            internal Hotkey Get(string text, UnityEngine.KeyCode fallback)
+            {
+                if (!_ready || !ReferenceEquals(_raw, text))
+                {
+                    _raw = text;
+                    _ready = true;
+                    _value = Hotkey.Parse(text, new Hotkey(fallback));
+                }
+                return _value;
+            }
+        }
 
         internal ModConfig(ConfigFile file)
         {
@@ -74,7 +96,7 @@ namespace Crc3d3.ModMenu
             FullFreeLook = file.Bind("FirstPerson", "FullFreeLook", false,
                 new ConfigDescription("完全自由转向：取消左右角度限制（俯仰仍限制 ±85°）。"));
             YawLimit = file.Bind("FirstPerson", "YawLimit", 105f,
-                new ConfigDescription("自由转向时左右最大角度。", new AcceptableValueRange<float>(0f, 180f)));
+                new ConfigDescription("自由转向和站定不动时，镜头相对身体的最大左右角度；移动时身体跟随镜头不受限。", new AcceptableValueRange<float>(0f, 180f)));
             PitchUpLimit = file.Bind("FirstPerson", "PitchUpLimit", 60f,
                 new ConfigDescription("自由转向时向上最大角度。", new AcceptableValueRange<float>(0f, 85f)));
             PitchDownLimit = file.Bind("FirstPerson", "PitchDownLimit", 60f,
