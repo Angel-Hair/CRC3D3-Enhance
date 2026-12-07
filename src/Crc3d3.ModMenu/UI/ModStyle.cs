@@ -79,6 +79,35 @@ namespace Crc3d3.ModMenu
             Build(ui, font);
         }
 
+        // ------------------------------------------------------------------ 绘制守卫
+
+        /// <summary>
+        /// 只有 Repaint 事件才真正绘制。
+        ///
+        /// IMGUI 每帧会对 OnGUI 走多个事件（Layout、Repaint、各种输入事件），窗口函数在 Layout 阶段
+        /// 也会被调用一次。`GUI.Label` / `GUI.Button` 这类控件自己只在 Repaint 输出，但**我们手写的
+        /// `GUIStyle.Draw` 和 `GUI.DrawTexture` 在 Layout 阶段照样会画**，而那时的坐标系并不是窗口
+        /// 局部坐标——面板底、描边、开关、滑条这些东西会直接落到屏幕上，形成一块游离的残影。
+        ///
+        /// 因此所有手写绘制都走这里：非 Repaint 直接跳过。交互逻辑（按钮点击、滑条拖动）不受影响，
+        /// 它们走的是控件自己的事件处理，不经过这里。
+        /// </summary>
+        internal static bool CanDraw
+        {
+            get
+            {
+                Event current = Event.current;
+                return current == null || current.type == EventType.Repaint;
+            }
+        }
+
+        /// <summary>画一个 9-slice 面板（受 <see cref="CanDraw"/> 约束）。</summary>
+        internal static void DrawPanel(GUIStyle style, Rect rect)
+        {
+            if (style == null || !CanDraw) return;
+            style.Draw(rect, false, false, false, false);
+        }
+
         // ------------------------------------------------------------------ 构建
 
         private void Build(float ui, float font)
@@ -289,6 +318,7 @@ namespace Crc3d3.ModMenu
 
         internal void Paint(Rect rect, Color color)
         {
+            if (!CanDraw) return;
             if (White == null || rect.width <= 0f || rect.height <= 0f) return;
             Color previous = GUI.color;
             GUI.color = color;
@@ -299,6 +329,7 @@ namespace Crc3d3.ModMenu
         /// <summary>任意宽高的胶囊（细条、开关轨道），避免 9-slice 在矮元素上退化。</summary>
         internal void DrawPill(Rect rect, Color color)
         {
+            if (!CanDraw) return;
             if (Circle == null || rect.width < 1f || rect.height < 1f) return;
             Color previous = GUI.color;
             GUI.color = color;
@@ -333,6 +364,7 @@ namespace Crc3d3.ModMenu
         internal bool DrawSwitch(Rect rect, bool on, object key)
         {
             bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            if (!CanDraw) return clicked;
             float t = Animate(key, on ? 1f : 0f);
             DrawPill(rect, Color.Lerp(Theme.Track, Theme.AccentDim, t));
 
@@ -352,18 +384,22 @@ namespace Crc3d3.ModMenu
         internal float DrawSlider(Rect rect, float value, float min, float max)
         {
             float thumb = Unit(Theme.SliderThumb);
-            float trackHeight = Unit(Theme.SliderTrack);
-            float y = rect.y + (rect.height - trackHeight) * 0.5f;
-            Rect track = new Rect(rect.x, y, rect.width, trackHeight);
-            DrawPill(track, Theme.Track);
+            if (CanDraw)
+            {
+                float trackHeight = Unit(Theme.SliderTrack);
+                float y = rect.y + (rect.height - trackHeight) * 0.5f;
+                Rect track = new Rect(rect.x, y, rect.width, trackHeight);
+                DrawPill(track, Theme.Track);
 
-            float t = Mathf.InverseLerp(min, max, Mathf.Clamp(value, min, max));
-            float centerX = rect.x + thumb * 0.5f + t * Mathf.Max(0f, rect.width - thumb);
-            float fillWidth = Mathf.Max(0f, centerX - rect.x);
-            if (fillWidth > 1f) DrawPill(new Rect(rect.x, y, fillWidth, trackHeight), Theme.AccentDim);
+                float t = Mathf.InverseLerp(min, max, Mathf.Clamp(value, min, max));
+                float centerX = rect.x + thumb * 0.5f + t * Mathf.Max(0f, rect.width - thumb);
+                float fillWidth = Mathf.Max(0f, centerX - rect.x);
+                if (fillWidth > 1f) DrawPill(new Rect(rect.x, y, fillWidth, trackHeight), Theme.AccentDim);
+            }
 
             // IMGUI 的 HorizontalSlider 把拇指按 position 顶部对齐绘制：
             // 必须传入与拇指同高、且垂直居中的矩形，否则拇指会浮在轨道上方。
+            // 控件本身各事件都要走到，否则拖动与点击失效。
             Rect slider = new Rect(rect.x, rect.y + (rect.height - thumb) * 0.5f, rect.width, thumb);
             return GUI.HorizontalSlider(slider, value, min, max);
         }

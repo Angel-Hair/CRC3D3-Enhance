@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace Crc3d3.ModMenu
 {
@@ -62,8 +61,7 @@ namespace Crc3d3.ModMenu
         private int _captureFrame;
         private string _status;
         private bool _statusError;
-        private EventSystem _blockedEventSystem;
-        private bool _blockedEventSystemWasEnabled;
+        private readonly UiBlocker _uiBlocker = new UiBlocker();
 
         internal static bool IsOpen { get; private set; }
         internal ModConfig Config => _config;
@@ -116,7 +114,7 @@ namespace Crc3d3.ModMenu
                 }
             }
 
-            if (IsOpen) SuppressGameUi();
+            if (IsOpen) _uiBlocker.Keep();
         }
 
         internal void Toggle()
@@ -135,7 +133,7 @@ namespace Crc3d3.ModMenu
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             IsOpen = true;
-            SuppressGameUi();
+            _uiBlocker.Enable();
             try { Opened?.Invoke(); } catch (Exception ex) { Plugin.Log?.LogError(ex); }
         }
 
@@ -144,7 +142,7 @@ namespace Crc3d3.ModMenu
             if (!IsOpen) return;
             IsOpen = false;
             CommitDrafts(true);
-            RestoreGameUi();
+            _uiBlocker.Disable();
             if (_ownsCursor && Cursor.lockState == CursorLockMode.None && Cursor.visible)
             {
                 Cursor.lockState = _savedLock;
@@ -154,37 +152,6 @@ namespace Crc3d3.ModMenu
             _capture = null;
             _config.SaveIfNeeded();
             try { Closed?.Invoke(); } catch (Exception ex) { Plugin.Log?.LogError(ex); }
-        }
-
-        /// <summary>
-        /// 菜单是 IMGUI，挡不住游戏自己的 uGUI：必须临时停掉游戏的 EventSystem，
-        /// 否则点在菜单上的鼠标会穿透到下面的游戏按钮。
-        /// </summary>
-        private void SuppressGameUi()
-        {
-            try
-            {
-                EventSystem system = EventSystem.current;
-                if (system == null) return;
-                if (_blockedEventSystem != system)
-                {
-                    RestoreGameUi();
-                    _blockedEventSystem = system;
-                    _blockedEventSystemWasEnabled = system.enabled;
-                }
-                if (system.enabled) system.enabled = false;
-            }
-            catch { }
-        }
-
-        private void RestoreGameUi()
-        {
-            try
-            {
-                if (_blockedEventSystem != null && _blockedEventSystemWasEnabled) _blockedEventSystem.enabled = true;
-            }
-            catch { }
-            _blockedEventSystem = null;
         }
 
         internal void SetStatus(string text, bool error = false)
@@ -376,10 +343,9 @@ namespace Crc3d3.ModMenu
             float footerHeight = style.Unit(Theme.FooterHeight);
             float sidebarWidth = Mathf.Min(style.Unit(Theme.SidebarWidth), width * 0.3f);
 
-            style.WindowBg.Draw(new Rect(0f, 0f, width, height), false, false, false, false);
-            style.HeaderBg.Draw(new Rect(1f, 1f, width - 2f, headerHeight), false, false, false, false);
-            style.FooterBg.Draw(new Rect(1f, height - footerHeight - 1f, width - 2f, footerHeight), false, false,
-                false, false);
+            ModStyle.DrawPanel(style.WindowBg, new Rect(0f, 0f, width, height));
+            ModStyle.DrawPanel(style.HeaderBg, new Rect(1f, 1f, width - 2f, headerHeight));
+            ModStyle.DrawPanel(style.FooterBg, new Rect(1f, height - footerHeight - 1f, width - 2f, footerHeight));
             style.Paint(new Rect(1f, headerHeight, sidebarWidth, height - headerHeight - footerHeight),
                 Theme.SidebarFill);
             style.Paint(new Rect(sidebarWidth + 1f, headerHeight, 1f, height - headerHeight - footerHeight),
@@ -405,7 +371,7 @@ namespace Crc3d3.ModMenu
 
             if (_capture != null) DrawCaptureOverlay(width, height);
 
-            style.WindowOutline.Draw(new Rect(0f, 0f, width, height), false, false, false, false);
+            ModStyle.DrawPanel(style.WindowOutline, new Rect(0f, 0f, width, height));
             GUI.DragWindow(new Rect(0f, 0f, width - style.Unit(60f), headerHeight));
         }
 
@@ -418,7 +384,7 @@ namespace Crc3d3.ModMenu
             {
                 Rect chip = new Rect(width - style.Unit(116f), 1f + (headerHeight - style.Unit(22f)) * 0.5f,
                     style.Unit(64f), style.Unit(22f));
-                style.ChipBg.Draw(chip, false, false, false, false);
+                ModStyle.DrawPanel(style.ChipBg, chip);
                 GUI.Label(chip, FpsMeter.Value + " FPS", style.ChipLabel);
             }
 
@@ -449,8 +415,8 @@ namespace Crc3d3.ModMenu
         {
             ModStyle style = _style;
             bool hover = rect.Contains(Event.current.mousePosition);
-            if (selected) style.NavSelected.Draw(rect, false, false, false, false);
-            else if (hover) style.NavHover.Draw(rect, false, false, false, false);
+            if (selected) ModStyle.DrawPanel(style.NavSelected, rect);
+            else if (hover) ModStyle.DrawPanel(style.NavHover, rect);
             if (selected)
                 style.Paint(new Rect(rect.x, rect.y + style.Unit(8f), style.Unit(3f), rect.height - style.Unit(16f)),
                     Theme.Accent);
@@ -512,7 +478,7 @@ namespace Crc3d3.ModMenu
             float boxWidth = Mathf.Min(style.Unit(430f), width - style.Unit(40f));
             float boxHeight = style.Unit(122f);
             Rect box = new Rect((width - boxWidth) * 0.5f, (height - boxHeight) * 0.5f, boxWidth, boxHeight);
-            style.Card.Draw(box, false, false, false, false);
+            ModStyle.DrawPanel(style.Card, box);
             GUI.Label(new Rect(box.x + style.Unit(18f), box.y + style.Unit(16f), boxWidth - style.Unit(36f),
                 style.Unit(26f)), "改键：" + _capture.Label, style.PageTitle);
             GUI.Label(new Rect(box.x + style.Unit(18f), box.y + style.Unit(52f), boxWidth - style.Unit(36f),
@@ -520,29 +486,54 @@ namespace Crc3d3.ModMenu
                 style.Hint);
         }
 
+        /// <summary>
+        /// 浮层提示。IMGUI 窗口外的绘制不受窗口裁剪，所以这里两道约束：
+        /// 只在指针位于窗口内时显示，并用 <c>GUI.BeginClip</c> 把绘制限制在窗口矩形里，
+        /// 避免它在屏幕上（或游戏画面上）留下一块游离的面板。
+        /// </summary>
         private void DrawTooltip()
         {
+            if (_capture != null) return;
+            if (_style == null || _style.Skin == null) return;
             string text = GUI.tooltip;
-            if (string.IsNullOrEmpty(text) || _style == null || _style.Skin == null) return;
+            if (string.IsNullOrEmpty(text)) return;
 
-            GUIContent content = PageBuilder.Content(text, null);
+            Event current = Event.current;
+            if (current == null || !_rect.Contains(current.mousePosition)) return;
+
+            float padX = _style.Unit(10f);
+            float padY = _style.Unit(6f);
             float maxWidth = _style.Unit(320f);
+            GUIContent content = PageBuilder.Content(text, null);
             float textWidth = Mathf.Min(maxWidth, _style.TooltipLabel.CalcSize(content).x);
             float textHeight = _style.TooltipLabel.CalcHeight(content, textWidth);
-            float width = textWidth + _style.Unit(20f);
-            float height = textHeight + _style.Unit(12f);
 
-            Vector2 mouse = Event.current != null ? Event.current.mousePosition : Vector2.zero;
-            float x = Mathf.Min(mouse.x + _style.Unit(18f), Screen.width - width - 8f);
-            float y = Mathf.Min(mouse.y + _style.Unit(20f), Screen.height - height - 8f);
+            float limitX = Mathf.Max(_style.Unit(80f), _rect.width - _style.Unit(4f));
+            float limitY = Mathf.Max(_style.Unit(40f), _rect.height - _style.Unit(4f));
+            float width = Mathf.Min(textWidth + padX * 2f, limitX);
+            float height = Mathf.Min(textHeight + padY * 2f, limitY);
+            if (width <= 0f || height <= 0f) return;
+
+            float x = Mathf.Clamp(current.mousePosition.x + _style.Unit(18f),
+                _rect.x + _style.Unit(2f), _rect.x + _rect.width - width - _style.Unit(2f));
+            float y = Mathf.Clamp(current.mousePosition.y + _style.Unit(20f),
+                _rect.y + _style.Unit(2f), _rect.y + _rect.height - height - _style.Unit(2f));
 
             GUISkin previous = GUI.skin;
             try
             {
                 GUI.skin = _style.Skin;
-                _style.TooltipBg.Draw(new Rect(x, y, width, height), false, false, false, false);
-                GUI.Label(new Rect(x + _style.Unit(10f), y + _style.Unit(6f), textWidth, textHeight), content,
-                    _style.TooltipLabel);
+                GUI.BeginClip(_rect);
+                try
+                {
+                    ModStyle.DrawPanel(_style.TooltipBg, new Rect(x, y, width, height));
+                    GUI.Label(new Rect(x + padX, y + padY, width - padX * 2f, height - padY * 2f), content,
+                        _style.TooltipLabel);
+                }
+                finally
+                {
+                    GUI.EndClip();
+                }
             }
             finally
             {
@@ -553,7 +544,7 @@ namespace Crc3d3.ModMenu
         public void Dispose()
         {
             if (IsOpen) Close();
-            RestoreGameUi();
+            _uiBlocker.Dispose();
             _style?.Dispose();
             _style = null;
             _drafts.Clear();

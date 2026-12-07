@@ -25,7 +25,7 @@
    解压到游戏根目录（与 `CRC 3D 3.exe` 同级）。启动游戏一次，确认根目录出现 `BepInEx` 文件夹。
 2. 将 `dist\BepInEx\plugins\Crc3d3.ModMenu\Crc3d3.ModMenu.dll` 复制到游戏目录：
    `BepInEx\plugins\Crc3d3.ModMenu\Crc3d3.ModMenu.dll`
-3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现 `CRC3D3体验增强插件 0.1.2 loaded`。
+3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现 `CRC3D3体验增强插件 0.1.5 loaded`。
 4. 默认按 **F12** 打开菜单。
 
 ## 卸载
