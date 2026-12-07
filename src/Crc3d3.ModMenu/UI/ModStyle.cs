@@ -4,94 +4,381 @@ using UnityEngine;
 
 namespace Crc3d3.ModMenu
 {
+    /// <summary>
+    /// 全部样式与纹理的唯一来源。尺寸/字号改动时整体重建，
+    /// 因此所有 9-slice 圆角都能保持与 uiScale 一致。
+    /// </summary>
     internal sealed class ModStyle : IDisposable
     {
-        internal static readonly Color Panel = new Color(0.055f, 0.066f, 0.090f, 0.985f);
-        internal static readonly Color Header = new Color(0.075f, 0.095f, 0.130f, 1f);
-        internal static readonly Color Sidebar = new Color(0.065f, 0.082f, 0.110f, 1f);
-        internal static readonly Color Line = new Color(0.18f, 0.23f, 0.29f, 1f);
-        internal static readonly Color Accent = new Color(0.35f, 0.82f, 0.71f, 1f);
-        internal static readonly Color Warning = new Color(1f, 0.68f, 0.55f, 1f);
-        internal static readonly Color Bright = new Color(0.93f, 0.96f, 0.98f, 1f);
-        internal static readonly Color Muted = new Color(0.68f, 0.75f, 0.82f, 1f);
+        private static GUISkin _template;
 
         private readonly Font _font;
         private readonly List<Texture2D> _textures = new List<Texture2D>();
-        private float _scale;
-        private float _fontScale;
+        private readonly Dictionary<object, float> _anim = new Dictionary<object, float>();
+        private float _ui = -1f;
+        private float _text = -1f;
 
-        internal readonly GUISkin Skin;
-        internal readonly GUIStyle Title;
-        internal readonly GUIStyle PageTitle;
-        internal readonly GUIStyle Heading;
-        internal readonly GUIStyle Body;
-        internal readonly GUIStyle Detail;
-        internal readonly GUIStyle Error;
-        internal readonly GUIStyle Status;
-        internal readonly GUIStyle Card;
-        internal readonly GUIStyle Button;
-        internal readonly GUIStyle Primary;
-        internal readonly GUIStyle Nav;
-        internal readonly GUIStyle NavSelected;
+        internal GUISkin Skin { get; private set; }
+
+        // 面板
+        internal GUIStyle WindowBg;
+        internal GUIStyle WindowOutline;
+        internal GUIStyle HeaderBg;
+        internal GUIStyle FooterBg;
+        internal GUIStyle Card;
+        internal GUIStyle NavSelected;
+        internal GUIStyle NavHover;
+        internal GUIStyle ChipBg;
+        internal GUIStyle TooltipBg;
+
+        // 文字
+        internal GUIStyle Title;
+        internal GUIStyle PageTitle;
+        internal GUIStyle Section;
+        internal GUIStyle Body;
+        internal GUIStyle Hint;
+        internal GUIStyle Error;
+        internal GUIStyle Value;
+        internal GUIStyle ValueRight;
+        internal GUIStyle Status;
+        internal GUIStyle StatusRight;
+        internal GUIStyle NavLabel;
+        internal GUIStyle NavLabelOn;
+        internal GUIStyle ChipLabel;
+        internal GUIStyle TooltipLabel;
+
+        // 按钮
+        internal GUIStyle Button;
+        internal GUIStyle ButtonPrimary;
+        internal GUIStyle Ghost;
+
+        // 纹理
+        internal Texture2D Circle;
+        internal Texture2D Thumb;
+        internal Texture2D White;
+
+        internal float Unit(float value) => value * Mathf.Max(0.1f, _ui);
+        internal int Px(float value) => Mathf.RoundToInt(value * Mathf.Max(0.1f, _ui));
+        internal float RowHeight => Unit(Theme.RowHeight);
+        internal float RowGap => Unit(Theme.RowGap);
+        internal float SwitchWidth => Unit(Theme.SwitchWidth);
+        internal float SwitchHeight => Unit(Theme.SwitchHeight);
+        internal float ButtonHeight => Unit(Theme.ButtonHeight);
 
         internal ModStyle()
         {
+            if (_template == null) _template = GUI.skin;
             _font = CreateFont();
-            Skin = UnityEngine.Object.Instantiate(GUI.skin);
-            Skin.font = _font;
-            Skin.label.font = _font;
-            Skin.button.font = _font;
+        }
 
-            Title = Label(22, Bright, FontStyle.Bold);
-            PageTitle = Label(21, Bright, FontStyle.Bold);
-            Heading = Label(16, Accent, FontStyle.Bold);
-            Body = Label(14, Bright);
+        internal void ApplyScale(float ui, float font)
+        {
+            ui = Mathf.Clamp(ui, 0.8f, 1.5f);
+            font = Mathf.Clamp(font, 0.8f, 1.5f);
+            if (_ui > 0f && Mathf.Abs(ui - _ui) < 0.005f && Mathf.Abs(font - _text) < 0.005f) return;
+            Build(ui, font);
+        }
+
+        // ------------------------------------------------------------------ 构建
+
+        private void Build(float ui, float font)
+        {
+            Release();
+            _ui = ui;
+            _text = font;
+
+            GUISkin template = _template;
+            Circle = Track(TextureFactory.Circle(64, Color.white));
+            Thumb = Track(TextureFactory.Circle(32, Theme.Text));
+            White = Track(TextureFactory.Solid(Color.white));
+
+            Skin = UnityEngine.Object.Instantiate(template);
+
+            int windowRadius = Radius(Theme.WindowRadius);
+            int cardRadius = Radius(Theme.CardRadius);
+            int controlRadius = Radius(Theme.ControlRadius);
+            Color none = new Color(0f, 0f, 0f, 0f);
+
+            WindowBg = Panel(template, windowRadius, Theme.WindowFill, Theme.WindowBorder);
+            WindowOutline = Panel(template, windowRadius, none, Theme.WindowBorder);
+            HeaderBg = Panel(template, windowRadius, Theme.HeaderFill, none, TextureFactory.Round.Top);
+            FooterBg = Panel(template, windowRadius, Theme.FooterFill, none, TextureFactory.Round.Bottom);
+            Card = Panel(template, cardRadius, Theme.CardFill, Theme.CardBorder);
+            Card.padding = new RectOffset(Px(14f), Px(14f), Px(12f), Px(12f));
+            NavSelected = Panel(template, controlRadius, Theme.NavSelected, none);
+            NavHover = Panel(template, controlRadius, Theme.ButtonFill, none);
+            ChipBg = Panel(template, controlRadius, Theme.ButtonFill, none);
+            TooltipBg = Panel(template, controlRadius, Theme.HeaderFill, Theme.WindowBorder);
+            TooltipBg.padding = new RectOffset(Px(10f), Px(10f), Px(6f), Px(6f));
+
+            Button = MakeButton(template, controlRadius, Theme.ButtonFill, Theme.ButtonHover, Theme.ButtonActive, Theme.Text);
+            ButtonPrimary = MakeButton(template, controlRadius, Theme.AccentDim, Theme.Accent, Theme.Accent,
+                new Color(0.04f, 0.11f, 0.09f, 1f));
+            Ghost = MakeGhost(template, controlRadius);
+
+            Title = Label(template, Theme.TitleSize, Theme.Text, FontStyle.Bold);
+            PageTitle = Label(template, Theme.PageTitleSize, Theme.Text, FontStyle.Bold);
+            Section = Label(template, Theme.SectionSize, Theme.Accent, FontStyle.Bold);
+            Body = Label(template, Theme.BodySize, Theme.Text);
             Body.wordWrap = true;
-            Detail = Label(12, Muted);
-            Detail.wordWrap = true;
-            Error = Label(12, Warning);
+            Body.clipping = TextClipping.Clip;
+            Hint = Label(template, Theme.HintSize, Theme.TextFaint);
+            Hint.wordWrap = true;
+            Hint.clipping = TextClipping.Clip;
+            Error = Label(template, Theme.HintSize, Theme.Warn);
             Error.wordWrap = true;
-            Status = Label(12, new Color(0.83f, 0.92f, 0.94f));
-            Status.wordWrap = true;
+            Error.clipping = TextClipping.Clip;
+            Value = Label(template, Theme.ValueSize, Theme.TextMuted);
+            ValueRight = Label(template, Theme.ValueSize, Theme.TextMuted, FontStyle.Normal, TextAnchor.MiddleRight);
+            Status = Label(template, Theme.HintSize, Theme.TextMuted);
+            StatusRight = Label(template, Theme.HintSize, Theme.TextFaint, FontStyle.Normal, TextAnchor.MiddleRight);
+            NavLabel = Label(template, Theme.BodySize, Theme.TextMuted);
+            NavLabelOn = Label(template, Theme.BodySize, Theme.Text, FontStyle.Bold);
+            ChipLabel = Label(template, Theme.HintSize, Theme.TextMuted, FontStyle.Normal, TextAnchor.MiddleCenter);
+            TooltipLabel = Label(template, Theme.HintSize, Theme.Text);
+            TooltipLabel.wordWrap = true;
+            TooltipLabel.clipping = TextClipping.Clip;
 
-            Card = new GUIStyle(GUI.skin.box);
-            Card.normal.background = Texture(new Color(0.095f, 0.120f, 0.160f, 1f));
-            Card.border = new RectOffset();
+            if (_font != null)
+            {
+                Skin.font = _font;
+                Skin.label.font = _font;
+                Skin.button.font = _font;
+                Skin.box.font = _font;
+            }
 
-            var hover = Texture(new Color(0.20f, 0.27f, 0.35f, 1f));
-            Button = MakeButton(new Color(0.15f, 0.20f, 0.27f, 1f), hover);
-            Primary = MakeButton(new Color(0.13f, 0.39f, 0.36f, 1f), Texture(new Color(0.18f, 0.49f, 0.45f, 1f)));
-            Nav = MakeButton(Sidebar, hover);
-            NavSelected = MakeButton(new Color(0.14f, 0.27f, 0.31f, 1f), hover);
-            Nav.alignment = NavSelected.alignment = TextAnchor.MiddleLeft;
-            NavSelected.fontStyle = FontStyle.Bold;
+            BuildBars(template);
+        }
 
-            Skin.toggle.font = _font;
-            Skin.toggle.fontSize = 14;
-            Skin.toggle.normal.textColor = Skin.toggle.onNormal.textColor = Bright;
-            Skin.toggle.onActive.textColor = Accent;
-            Skin.toggle.normal.background = Texture(new Color(0.18f, 0.23f, 0.30f));
-            Skin.toggle.hover.background = Texture(new Color(0.25f, 0.32f, 0.40f));
-            Skin.toggle.onNormal.background = Texture(Accent);
-            Skin.toggle.onHover.background = Texture(new Color(0.45f, 0.92f, 0.81f));
-            Skin.toggle.border = new RectOffset();
-            Skin.horizontalSlider.normal.background = Texture(new Color(0.24f, 0.30f, 0.38f));
-            Skin.horizontalSlider.hover.background = Texture(new Color(0.30f, 0.38f, 0.46f));
-            Skin.horizontalSlider.active.background = Texture(new Color(0.30f, 0.38f, 0.46f));
-            Skin.horizontalSlider.fixedHeight = 8f;
-            Skin.horizontalSliderThumb.normal.background = Texture(Accent);
-            Skin.horizontalSliderThumb.hover.background = Texture(new Color(0.45f, 0.92f, 0.81f));
-            Skin.horizontalSliderThumb.active.background = Texture(new Color(0.45f, 0.92f, 0.81f));
-            Skin.horizontalSliderThumb.fixedWidth = 14f;
-            Skin.horizontalSliderThumb.fixedHeight = 18f;
-            Skin.horizontalScrollbar.normal.background = Texture(new Color(0.07f, 0.09f, 0.12f));
-            Skin.horizontalScrollbarThumb.normal.background = Texture(new Color(0.25f, 0.32f, 0.40f));
-            Skin.verticalScrollbar.normal.background = Texture(new Color(0.07f, 0.09f, 0.12f));
-            Skin.verticalScrollbarThumb.normal.background = Texture(new Color(0.25f, 0.32f, 0.40f));
-            Skin.verticalScrollbar.fixedWidth = 9f;
-            Skin.window.normal.background = null;
+        private void BuildBars(GUISkin template)
+        {
+            Color none = new Color(0f, 0f, 0f, 0f);
 
-            ApplyScale(1f, 1f);
+            // 滚动条：细、圆角、无轨道底色，避免和内容抢视觉。
+            Skin.verticalScrollbar.fixedWidth = Unit(Theme.ScrollbarWidth);
+            Skin.verticalScrollbar.normal.background = Track(TextureFactory.Solid(none));
+            Skin.verticalScrollbar.hover.background = Skin.verticalScrollbar.normal.background;
+            Skin.verticalScrollbar.active.background = Skin.verticalScrollbar.normal.background;
+
+            int thumbRadius = Radius(3f);
+            Skin.verticalScrollbarThumb.border = Border(thumbRadius);
+            Skin.verticalScrollbarThumb.normal.background =
+                Track(TextureFactory.Rounded(thumbRadius, Theme.Divider, none));
+            Skin.verticalScrollbarThumb.hover.background =
+                Track(TextureFactory.Rounded(thumbRadius, Theme.TextFaint, none));
+            Skin.verticalScrollbarThumb.active.background = Skin.verticalScrollbarThumb.hover.background;
+
+            Skin.scrollView.normal.background = null;
+            Skin.scrollView.border = new RectOffset();
+            Skin.scrollView.padding = new RectOffset();
+            Skin.scrollView.margin = new RectOffset();
+
+            // 滑条：轨道与填充由我们自己画（见 DrawSlider），这里只留交互与拇指。
+            Skin.horizontalSlider.normal.background = null;
+            Skin.horizontalSlider.hover.background = null;
+            Skin.horizontalSlider.active.background = null;
+            Skin.horizontalSlider.border = new RectOffset();
+            Skin.horizontalSlider.fixedHeight = Unit(Theme.SliderTrack);
+
+            Skin.horizontalSliderThumb.normal.background = Thumb;
+            Skin.horizontalSliderThumb.hover.background = Thumb;
+            Skin.horizontalSliderThumb.active.background = Thumb;
+            Skin.horizontalSliderThumb.border = new RectOffset();
+            Skin.horizontalSliderThumb.fixedWidth = Unit(Theme.SliderThumb);
+            Skin.horizontalSliderThumb.fixedHeight = Unit(Theme.SliderThumb);
+
+            Skin.horizontalScrollbar.fixedHeight = Unit(Theme.ScrollbarWidth);
+        }
+
+        private GUIStyle Panel(GUISkin template, int radius, Color fill, Color border,
+            TextureFactory.Round round = TextureFactory.Round.All)
+        {
+            var style = new GUIStyle(template.box);
+            style.border = Border(radius);
+            style.normal.background = Track(TextureFactory.Rounded(radius, fill, border, round));
+            style.margin = new RectOffset();
+            style.padding = new RectOffset();
+            return style;
+        }
+
+        private GUIStyle MakeButton(GUISkin template, int radius, Color normal, Color hover, Color active, Color text)
+        {
+            Color none = new Color(0f, 0f, 0f, 0f);
+            var style = new GUIStyle(template.button);
+            style.font = _font;
+            style.fontSize = FontPx(Theme.ButtonSize);
+            style.alignment = TextAnchor.MiddleCenter;
+            style.clipping = TextClipping.Clip;
+            style.border = Border(radius);
+            style.normal.background = Track(TextureFactory.Rounded(radius, normal, none));
+            style.hover.background = Track(TextureFactory.Rounded(radius, hover, none));
+            style.active.background = Track(TextureFactory.Rounded(radius, active, none));
+            style.focused.background = style.hover.background;
+            style.normal.textColor = text;
+            style.hover.textColor = text;
+            style.active.textColor = text;
+            style.focused.textColor = text;
+            style.padding = new RectOffset(Px(10f), Px(10f), 0, 0);
+            style.margin = new RectOffset();
+            return style;
+        }
+
+        private GUIStyle MakeGhost(GUISkin template, int radius)
+        {
+            Color none = new Color(0f, 0f, 0f, 0f);
+            var style = new GUIStyle(template.button);
+            style.font = _font;
+            style.fontSize = FontPx(Theme.ButtonSize);
+            style.alignment = TextAnchor.MiddleCenter;
+            style.clipping = TextClipping.Clip;
+            style.border = Border(radius);
+            style.normal.background = Track(TextureFactory.Rounded(radius, none, Theme.CardBorder));
+            style.hover.background = Track(TextureFactory.Rounded(radius, Theme.ButtonFill, Theme.WindowBorder));
+            style.active.background = Track(TextureFactory.Rounded(radius, Theme.ButtonHover, Theme.WindowBorder));
+            style.focused.background = style.hover.background;
+            style.normal.textColor = Theme.TextMuted;
+            style.hover.textColor = Theme.Text;
+            style.active.textColor = Theme.Text;
+            style.focused.textColor = Theme.Text;
+            style.padding = new RectOffset(Px(10f), Px(10f), 0, 0);
+            style.margin = new RectOffset();
+            return style;
+        }
+
+        private GUIStyle Label(GUISkin template, int size, Color color, FontStyle weight = FontStyle.Normal,
+            TextAnchor anchor = TextAnchor.MiddleLeft)
+        {
+            var style = new GUIStyle(template.label)
+            {
+                fontSize = FontPx(size),
+                fontStyle = weight,
+                alignment = anchor,
+                wordWrap = false,
+                clipping = TextClipping.Overflow
+            };
+            if (_font != null) style.font = _font;
+            style.normal.textColor = color;
+            style.margin = new RectOffset();
+            style.padding = new RectOffset();
+            return style;
+        }
+
+        private RectOffset Border(int radius)
+        {
+            int edge = radius + 1;
+            return new RectOffset(edge, edge, edge, edge);
+        }
+
+        private int Radius(float design)
+        {
+            return Mathf.Max(2, Mathf.RoundToInt(design * Mathf.Max(0.1f, _ui)));
+        }
+
+        private int FontPx(int design)
+        {
+            return Mathf.Max(8, Mathf.RoundToInt(design * Mathf.Max(0.1f, _text)));
+        }
+
+        private Texture2D Track(Texture2D texture)
+        {
+            _textures.Add(texture);
+            return texture;
+        }
+
+        // ------------------------------------------------------------------ 绘制
+
+        internal void Paint(Rect rect, Color color)
+        {
+            if (White == null || rect.width <= 0f || rect.height <= 0f) return;
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, White, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+        }
+
+        /// <summary>任意宽高的胶囊（细条、开关轨道），避免 9-slice 在矮元素上退化。</summary>
+        internal void DrawPill(Rect rect, Color color)
+        {
+            if (Circle == null || rect.width < 1f || rect.height < 1f) return;
+            Color previous = GUI.color;
+            GUI.color = color;
+            float height = Mathf.Min(rect.height, rect.width);
+            if (rect.width <= rect.height + 0.5f)
+            {
+                GUI.DrawTexture(new Rect(rect.x, rect.y + (rect.height - height) * 0.5f, height, height), Circle,
+                    ScaleMode.StretchToFill, true);
+            }
+            else
+            {
+                GUI.DrawTexture(new Rect(rect.x, rect.y, height, height), Circle, ScaleMode.StretchToFill, true);
+                GUI.DrawTexture(new Rect(rect.x + rect.width - height, rect.y, height, height), Circle,
+                    ScaleMode.StretchToFill, true);
+                GUI.DrawTexture(new Rect(rect.x + height * 0.5f, rect.y, rect.width - height, height), White,
+                    ScaleMode.StretchToFill, true);
+            }
+            GUI.color = previous;
+        }
+
+        internal void DrawDivider(Rect rect, Color color)
+        {
+            Paint(new Rect(rect.x, rect.y, rect.width, 1f), color);
+        }
+
+        internal void DrawSectionMark(Rect row, float height)
+        {
+            Paint(new Rect(row.x, row.y + Unit(5f), Unit(3f), Mathf.Max(Unit(8f), height - Unit(12f))), Theme.Accent);
+        }
+
+        /// <summary>开关：轨道用胶囊，滑块用圆。返回是否被点击。</summary>
+        internal bool DrawSwitch(Rect rect, bool on, object key)
+        {
+            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            float t = Animate(key, on ? 1f : 0f);
+            DrawPill(rect, Color.Lerp(Theme.Track, Theme.AccentDim, t));
+
+            float pad = Unit(2f);
+            float diameter = Mathf.Max(Unit(8f), rect.height - pad * 2f);
+            float travel = Mathf.Max(0f, rect.width - diameter - pad * 2f);
+            float x = rect.x + pad + travel * t;
+
+            Color previous = GUI.color;
+            GUI.color = Color.Lerp(Theme.TextMuted, Color.white, t);
+            GUI.DrawTexture(new Rect(x, rect.y + pad, diameter, diameter), Circle, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+            return clicked;
+        }
+
+        /// <summary>滑条：自绘轨道与填充，拇指与交互交给 IMGUI。</summary>
+        internal float DrawSlider(Rect rect, float value, float min, float max)
+        {
+            float thumb = Unit(Theme.SliderThumb);
+            float trackHeight = Unit(Theme.SliderTrack);
+            float y = rect.y + (rect.height - trackHeight) * 0.5f;
+            Rect track = new Rect(rect.x, y, rect.width, trackHeight);
+            DrawPill(track, Theme.Track);
+
+            float t = Mathf.InverseLerp(min, max, Mathf.Clamp(value, min, max));
+            float centerX = rect.x + thumb * 0.5f + t * Mathf.Max(0f, rect.width - thumb);
+            float fillWidth = Mathf.Max(0f, centerX - rect.x);
+            if (fillWidth > 1f) DrawPill(new Rect(rect.x, y, fillWidth, trackHeight), Theme.AccentDim);
+
+            // IMGUI 的 HorizontalSlider 把拇指按 position 顶部对齐绘制：
+            // 必须传入与拇指同高、且垂直居中的矩形，否则拇指会浮在轨道上方。
+            Rect slider = new Rect(rect.x, rect.y + (rect.height - thumb) * 0.5f, rect.width, thumb);
+            return GUI.HorizontalSlider(slider, value, min, max);
+        }
+
+        private float Animate(object key, float target)
+        {
+            float value;
+            if (!_anim.TryGetValue(key, out value) || Mathf.Approximately(value, target))
+            {
+                _anim[key] = target;
+                return target;
+            }
+            value = Mathf.MoveTowards(value, target, Time.unscaledDeltaTime * 9f);
+            _anim[key] = value;
+            return value;
         }
 
         private static Font CreateFont()
@@ -120,92 +407,27 @@ namespace Crc3d3.ModMenu
             return null;
         }
 
-        internal void ApplyScale(float ui, float font)
+        private void Release()
         {
-            ui = Mathf.Clamp(ui, 0.8f, 1.5f);
-            font = Mathf.Clamp(font, 0.8f, 1.5f);
-            if (Mathf.Approximately(_scale, ui) && Mathf.Approximately(_fontScale, font)) return;
-            _scale = ui;
-            _fontScale = font;
-            Title.fontSize = 22;
-            PageTitle.fontSize = FontSize(21);
-            Heading.fontSize = FontSize(16);
-            Body.fontSize = FontSize(14);
-            Detail.fontSize = FontSize(12);
-            Error.fontSize = FontSize(12);
-            Status.fontSize = FontSize(12);
-            Button.fontSize = Primary.fontSize = Nav.fontSize = NavSelected.fontSize = FontSize(14);
-            Skin.toggle.fontSize = FontSize(14);
-            Body.padding = new RectOffset(0, 0, (int)Unit(2f), (int)Unit(2f));
-            Detail.padding = new RectOffset(0, 0, (int)Unit(2f), (int)Unit(2f));
-            Heading.padding = new RectOffset(0, 0, (int)Unit(1f), (int)Unit(2f));
-            Error.padding = Detail.padding;
-            Status.padding = Detail.padding;
-            Skin.horizontalSliderThumb.fixedWidth = Unit(14f);
-            Skin.horizontalSliderThumb.fixedHeight = Unit(18f);
-            Skin.horizontalSlider.fixedHeight = Unit(6f);
-            Skin.verticalScrollbar.fixedWidth = Unit(9f);
-            Card.padding = new RectOffset((int)Unit(12f), (int)Unit(12f), (int)Unit(10f), (int)Unit(10f));
-            Card.margin = new RectOffset(0, 0, (int)Unit(3f), (int)Unit(6f));
-            Button.padding = new RectOffset((int)Unit(8f), (int)Unit(8f), (int)Unit(4f), (int)Unit(4f));
-            Nav.padding = new RectOffset((int)Unit(12f), (int)Unit(8f), (int)Unit(7f), (int)Unit(7f));
-            NavSelected.padding = Nav.padding;
-        }
-
-        internal float Unit(float value) => value * _scale;
-        internal float ControlHeight(float value) => Mathf.Max(Unit(value), Body.fontSize + Unit(10f));
-        private int FontSize(int size) => Mathf.RoundToInt(size * _fontScale);
-
-        private GUIStyle Label(int size, Color color, FontStyle weight = FontStyle.Normal)
-        {
-            var style = new GUIStyle(GUI.skin.label)
+            for (int i = 0; i < _textures.Count; i++)
             {
-                font = _font,
-                fontSize = size,
-                fontStyle = weight,
-                alignment = TextAnchor.MiddleLeft,
-                clipping = TextClipping.Overflow
-            };
-            style.normal.textColor = color;
-            return style;
-        }
-
-        private GUIStyle MakeButton(Color background, Texture2D hover)
-        {
-            var style = new GUIStyle(GUI.skin.button) { font = _font, fontSize = 14 };
-            style.border = new RectOffset();
-            style.normal.background = Texture(background);
-            style.hover.background = style.active.background = hover;
-            style.normal.textColor = style.hover.textColor = style.active.textColor = Bright;
-            return style;
-        }
-
-        private Texture2D Texture(Color color)
-        {
-            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+                if (_textures[i] != null) UnityEngine.Object.Destroy(_textures[i]);
+            }
+            _textures.Clear();
+            if (Skin != null)
             {
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            texture.SetPixel(0, 0, color);
-            texture.Apply(false, true);
-            _textures.Add(texture);
-            return texture;
-        }
-
-        internal static void Paint(Rect rect, Color color)
-        {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+                UnityEngine.Object.Destroy(Skin);
+                Skin = null;
+            }
+            Circle = null;
+            Thumb = null;
+            White = null;
+            _anim.Clear();
         }
 
         public void Dispose()
         {
-            foreach (Texture2D texture in _textures)
-                if (texture != null) UnityEngine.Object.Destroy(texture);
-            _textures.Clear();
-            if (Skin != null) UnityEngine.Object.Destroy(Skin);
+            Release();
             if (_font != null) UnityEngine.Object.Destroy(_font);
         }
     }
