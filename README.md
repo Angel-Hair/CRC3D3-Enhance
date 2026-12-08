@@ -18,7 +18,7 @@
 | 第一人称 | 按键切换第一人称（自由活动和夜战生效，支持抱臂和拉手） | V | 夜战主阶段可配置为自动进入 |
 | 自由视角 | 按下切换：镜头与身体解耦，A/D 转身、W/S 沿身体前后 | B | 切换式；城市与夜战通用 |
 
-按键都可以在菜单的“快捷键”页修改。改键会保存到 `BepInEx\config\crc3d3.modmenu.cfg`。
+按键都可以在菜单的“快捷键”页修改。改键会保存到 `BepInEx\config\crc3d3.enhance.cfg`。
 
 ### 两种视角的操作差别
 
@@ -33,14 +33,18 @@
 
 1. 从 [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) 下载 `BepInEx_win_x64_5.4.x`，
    解压到游戏根目录（与 `CRC 3D 3.exe` 同级）。启动游戏一次，确认根目录出现 `BepInEx` 文件夹。
-2. 将 `dist\BepInEx\plugins\Crc3d3.ModMenu\Crc3d3.ModMenu.dll` 复制到游戏目录：
-   `BepInEx\plugins\Crc3d3.ModMenu\Crc3d3.ModMenu.dll`
-3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现 `CRC3D3体验增强插件 0.2.0 loaded`。
+2. 将 `dist\BepInEx\plugins\Crc3d3.Enhance\Crc3d3.Enhance.dll` 复制到游戏目录：
+   `BepInEx\plugins\Crc3d3.Enhance\Crc3d3.Enhance.dll`
+3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现 `CRC3D3体验增强插件 0.3.0 loaded`。
 4. 默认按 **F12** 打开菜单。
+
+### 从 0.2.x 升级
+
+0.3.0 起插件标识、程序集与插件目录统一为 `Crc3d3.Enhance`。旧的 `BepInEx\plugins\Crc3d3.ModMenu\` 必须删除（`build.ps1 -Deploy` 会自动清理），否则两个插件会同时加载、重复打补丁。旧配置 `crc3d3.modmenu.cfg` 会在首次启动时自动导入到 `crc3d3.enhance.cfg`，导入后旧文件可以删掉。
 
 ## 卸载
 
-删除 `BepInEx/plugins/Crc3d3.ModMenu/` 即可，游戏原始文件未改动。
+删除 `BepInEx/plugins/Crc3d3.Enhance/` 即可，游戏原始文件未改动。
 
 ## 已知问题与注意事项
 
@@ -50,15 +54,16 @@
 - 回中只在自由视角与夜战中生效；普通模式下身体始终追镜头，没有可回正的偏角。
 - 第一人称只在城市自由活动和夜战主阶段生效，剧情 ADV、拍照、小游戏、原生 `FPSCamera` 占用相机时自动退出。
 - 夜战中，第一人称激活期间鼠标操作由插件接管，退出后恢复。
-- 本 MOD 不修改游戏存档和游戏 `config.cfg` ，只写自己的 `BepInEx\config\crc3d3.modmenu.cfg`。
+- 本 MOD 不修改游戏存档和游戏 `config.cfg` ，只写自己的 `BepInEx\config\crc3d3.enhance.cfg`。
 
 ## 目录
 
 ```text
-src\Crc3d3.ModMenu\
+src\Crc3d3.Enhance\
   Plugin.cs                 入口/生命周期
   Config\ModConfig.cs       BepInEx 配置与迁移
   UI\                       IMGUI 框架、样式、页面
+  UI\SettingsMenu.cs        设置菜单窗口
   Game\ViewRig.cs           镜头朝向与身体朝向的模型
   Game\MoveAdapter.cs       位移方向与转身
   Game\FirstPersonController.cs  第一人称会话、相机位姿、隐藏与裁剪
@@ -80,8 +85,8 @@ pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>'
 
 产物：
 
-- `src\Crc3d3.ModMenu\bin\Release\Crc3d3.ModMenu.dll`
-- `dist\BepInEx\plugins\Crc3d3.ModMenu\Crc3d3.ModMenu.dll`
+- `src\Crc3d3.Enhance\bin\Release\Crc3d3.Enhance.dll`
+- `dist\BepInEx\plugins\Crc3d3.Enhance\Crc3d3.Enhance.dll`
 
 部署：
 
