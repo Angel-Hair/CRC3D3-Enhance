@@ -53,6 +53,7 @@ namespace Crc3d3.ModMenu
         private ModStyle _style;
         private Rect _rect = new Rect(30f, 40f, 0f, 0f);
         private Vector2 _scroll;
+        private float _contentHeight;
         private int _page;
         private bool _ownsCursor;
         private CursorLockMode _savedLock;
@@ -202,9 +203,21 @@ namespace Crc3d3.ModMenu
             {
                 return cache.Text;
             }
-            cache = new NumberCache { Value = value, Format = format, Text = value.ToString(format) };
+            cache = new NumberCache { Value = value, Format = format, Text = Format(value, format) };
             if (key != null) _numbers[key] = cache;
             return cache.Text;
+        }
+
+        /// <summary>
+        /// 按自定义格式输出数值。
+        ///
+        /// .NET 的自定义格式串里 <c>%</c> 是"乘以 100 再补一个百分号"的说明符，
+        /// 直接写 "0%" 会把 50 打成 5000%。菜单里的 % 一律是字面量，这里统一转义。
+        /// </summary>
+        private static string Format(float value, string format)
+        {
+            if (format.IndexOf('%') >= 0) format = format.Replace("%", "'%'");
+            return value.ToString(format);
         }
 
         // ------------------------------------------------------------------ 改键
@@ -405,6 +418,7 @@ namespace Crc3d3.ModMenu
                 {
                     _page = i;
                     _scroll = Vector2.zero;
+                    _contentHeight = 0f;
                     _status = null;
                     _statusError = false;
                 }
@@ -425,31 +439,34 @@ namespace Crc3d3.ModMenu
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
         }
 
-        private void DrawPage(Rect scrollRect)
+        private void DrawPage(Rect viewRect)
         {
             ModStyle style = _style;
-            GUILayout.BeginArea(scrollRect);
+            // 内容区完全手写坐标，不再有任何 GUILayout group：
+            // 滚动条宽度固定预留，内容高度用上一帧量到的值。
+            float contentWidth = Mathf.Max(style.Unit(200f),
+                viewRect.width - style.Unit(Theme.ScrollbarWidth) - style.Unit(6f));
+            float contentHeight = _contentHeight > 0f ? _contentHeight : viewRect.height;
+
+            _scroll = GUI.BeginScrollView(viewRect, _scroll, new Rect(0f, 0f, contentWidth, contentHeight));
+            PageBuilder builder = new PageBuilder(this, contentWidth);
             try
             {
-                using (var scope = new GUILayout.ScrollViewScope(_scroll, false, true))
+                try
                 {
-                    _scroll = scope.scrollPosition;
-                    PageBuilder builder = new PageBuilder(this);
-                    try
-                    {
-                        _pages[_page].Draw(builder);
-                    }
-                    catch (Exception exception)
-                    {
-                        GUILayout.Label("页面绘制失败：" + exception.Message, style.Error);
-                        Plugin.Log?.LogError(exception);
-                    }
-                    builder.Finish();
+                    _pages[_page].Draw(builder);
+                }
+                catch (Exception exception)
+                {
+                    builder.Error("页面绘制失败：" + exception.Message);
+                    Plugin.Log?.LogError(exception);
                 }
             }
             finally
             {
-                GUILayout.EndArea();
+                builder.Finish();
+                _contentHeight = builder.ContentHeight + style.Unit(8f);
+                GUI.EndScrollView();
             }
         }
 
@@ -506,7 +523,7 @@ namespace Crc3d3.ModMenu
             float maxWidth = _style.Unit(320f);
             GUIContent content = PageBuilder.Content(text, null);
             float textWidth = Mathf.Min(maxWidth, _style.TooltipLabel.CalcSize(content).x);
-            float textHeight = _style.TooltipLabel.CalcHeight(content, textWidth);
+            float textHeight = _style.TextHeight(_style.TooltipLabel, content, textWidth);
 
             float limitX = Mathf.Max(_style.Unit(80f), _rect.width - _style.Unit(4f));
             float limitY = Mathf.Max(_style.Unit(40f), _rect.height - _style.Unit(4f));

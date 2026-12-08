@@ -108,6 +108,19 @@ namespace Crc3d3.ModMenu
             style.Draw(rect, false, false, false, false);
         }
 
+        /// <summary>
+        /// 文本实际需要的高度。
+        ///
+        /// <c>CalcHeight</c> 只算到行高，动态字体里 g/p/y、逗号、下划线这些下伸部会超出基线；
+        /// 直接拿它的返回值当矩形高度（配 Clip）就会把尾巴裁掉。这里按字号补一点余量。
+        /// </summary>
+        internal float TextHeight(GUIStyle style, GUIContent content, float width)
+        {
+            if (style == null) return 0f;
+            float measured = style.CalcHeight(content, Mathf.Max(1f, width));
+            return measured + Mathf.Max(Unit(2f), style.fontSize * 0.3f);
+        }
+
         // ------------------------------------------------------------------ 构建
 
         private void Build(float ui, float font)

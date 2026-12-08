@@ -6,9 +6,13 @@ using UnityEngine;
 namespace Crc3d3.ModMenu
 {
     /// <summary>
-    /// 声明式页面构建器。所有设置行都走同一套列（Grid），
-    /// 因此标签左边缘、控件起点、数值右边缘天然对齐。
-    /// 页面只声明"有什么"，不再算宽度和行高。
+    /// 声明式页面构建器。
+    ///
+    /// 这里**不使用任何 GUILayout**：每一行的位置由内部的 y 游标自己算，
+    /// 绘制动作先压进队列、到卡片结束时连同卡片底板一起按顺序执行。
+    /// 原因是 GUILayout 在"内容比视口矮"时会把剩余高度摊给可伸展的条目，
+    /// 行与行之间就会凭空多出大片空白（快捷键页就是这样被撑开的）。
+    /// 自己算坐标后，行高完全确定，页面多短都不会被拉伸。
     /// </summary>
     internal sealed class PageBuilder
     {
@@ -16,18 +20,32 @@ namespace Crc3d3.ModMenu
 
         private readonly ModMenu _menu;
         private readonly ModStyle _style;
+        private readonly float _width;
+        private readonly List<Action> _pending = new List<Action>();
+
+        private float _y;
+        private float _x;
+        private float _rowWidth;
+        private float _cardTop;
+        private bool _card;
+        private bool _hasCardRect;
+        private Rect _cardRect;
         private Grid _grid;
         private bool _hasGrid;
-        private bool _card;
 
-        internal PageBuilder(ModMenu menu)
+        internal PageBuilder(ModMenu menu, float width)
         {
             _menu = menu;
             _style = menu.Style;
+            _width = Mathf.Max(200f, width);
+            _rowWidth = _width;
         }
 
         internal ModMenu Menu => _menu;
         internal ModConfig Config => _menu.Config;
+
+        /// <summary>本页内容总高度，供滚动视图算滚动条。</summary>
+        internal float ContentHeight => _y;
 
         internal static GUIContent Content(string text, string tooltip)
         {
@@ -47,70 +65,101 @@ namespace Crc3d3.ModMenu
         internal PageBuilder Card(string title)
         {
             CloseCard();
-            GUILayout.Space(_style.Unit(5f));
-            GUILayout.BeginVertical(_style.Card);
+            _y += _style.Unit(5f);
+            _cardTop = _y;
             _card = true;
             _hasGrid = false;
-            if (!string.IsNullOrEmpty(title)) DrawSection(title);
+
+            RectOffset padding = _style.Card.padding;
+            _x = padding.left;
+            _rowWidth = Mathf.Max(80f, _width - padding.left - padding.right);
+            _y += padding.top;
+            if (!string.IsNullOrEmpty(title)) Section(title);
             return this;
         }
 
         internal PageBuilder Section(string title)
         {
-            if (_card) DrawSection(title);
-            return this;
-        }
-
-        internal void Finish()
-        {
-            CloseCard();
-        }
-
-        internal PageBuilder Blank(float designPixels)
-        {
-            EnsureGrid();
-            GUILayout.Space(_style.Unit(designPixels));
+            if (!_card || string.IsNullOrEmpty(title)) return this;
+            float textHeight = _style.Section.CalcHeight(Content(title, null), 100000f);
+            float height = Mathf.Max(_style.Unit(22f), textHeight + _style.Unit(10f));
+            Rect row = RowRect(height);
+            _pending.Add(() =>
+            {
+                _style.DrawSectionMark(row, height);
+                GUI.Label(new Rect(row.x + _style.Unit(11f), row.y, row.width - _style.Unit(11f), height), title,
+                    _style.Section);
+            });
             return this;
         }
 
         private void CloseCard()
         {
             if (!_card) return;
-            GUILayout.Space(_style.Unit(4f));
-            GUILayout.EndVertical();
-            GUILayout.Space(_style.Unit(9f));
+            _y += _style.Card.padding.bottom;
+            _cardRect = new Rect(0f, _cardTop, _width, _y - _cardTop);
+            _hasCardRect = true;
+            Flush();
             _card = false;
+            _x = 0f;
+            _rowWidth = _width;
             _hasGrid = false;
+            _y += _style.Unit(9f);
         }
 
-        private void DrawSection(string title)
+        /// <summary>先把卡片底板铺上，再按入队顺序执行行绘制（保证面板在下层）。</summary>
+        private void Flush()
         {
-            float textHeight = _style.Section.CalcHeight(Content(title, null), 100000f);
-            float height = Mathf.Max(_style.Unit(22f), textHeight + _style.Unit(10f));
-            Rect row = GUILayoutUtility.GetRect(1f, height, GUILayout.ExpandWidth(true));
-            _style.DrawSectionMark(row, height);
-            GUI.Label(new Rect(row.x + _style.Unit(11f), row.y, row.width - _style.Unit(11f), height), title,
-                _style.Section);
+            if (_hasCardRect)
+            {
+                ModStyle.DrawPanel(_style.Card, _cardRect);
+                _hasCardRect = false;
+            }
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                try { _pending[i](); }
+                catch (Exception exception) { Plugin.Log?.LogError(exception); }
+            }
+            _pending.Clear();
+        }
+
+        internal void Finish()
+        {
+            CloseCard();
+            Flush();
+        }
+
+        internal PageBuilder Blank(float designPixels)
+        {
+            _y += _style.Unit(designPixels);
+            return this;
+        }
+
+        /// <summary>页面整体绘制失败时，在内容区顶部留一条错误信息。</summary>
+        internal void Error(string message)
+        {
+            float height = Mathf.Max(_style.RowHeight, _style.Unit(24f));
+            Rect row = RowRect(height);
+            _pending.Add(() => GUI.Label(row, message, _style.Error));
         }
 
         // ------------------------------------------------------------------ 行骨架
 
         private Grid EnsureGrid()
         {
-            if (_hasGrid) return _grid;
-            Rect probe = GUILayoutUtility.GetRect(1f, 0f, GUILayout.ExpandWidth(true));
-            float width = probe.width;
-            if (width < 120f) width = _menu.BodyWidth;
-            _grid = Grid.Create(width, _style.RowHeight);
-            _hasGrid = true;
+            if (!_hasGrid)
+            {
+                _grid = Grid.Create(_rowWidth, _style.RowHeight);
+                _hasGrid = true;
+            }
             return _grid;
         }
 
         private Rect RowRect(float height)
         {
-            float gap = _style.RowGap;
-            Rect row = GUILayoutUtility.GetRect(1f, height + gap, GUILayout.ExpandWidth(true));
-            return new Rect(row.x, row.y, row.width, height);
+            Rect row = new Rect(_x, _y, _rowWidth, height);
+            _y += height + _style.RowGap;
+            return row;
         }
 
         private float LabelHeight(string text, Grid grid)
@@ -126,28 +175,32 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-            GUI.Label(new Rect(row.x + grid.LabelWidth, row.y, row.width - grid.LabelWidth, height),
-                value ?? string.Empty, _style.Value);
+            _pending.Add(() =>
+            {
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                GUI.Label(new Rect(row.x + grid.LabelWidth, row.y, row.width - grid.LabelWidth, height),
+                    value ?? string.Empty, _style.Value);
+            });
             return this;
         }
 
-        internal PageBuilder Toggle(string label, string tooltip, ConfigEntry<bool> entry, Action<bool> onChanged = null)
+        internal PageBuilder Toggle(string label, string tooltip, ConfigEntry<bool> entry,
+            Action<bool> onChanged = null)
         {
             if (entry == null) return this;
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-
-            Rect box = new Rect(row.x + grid.Width - _style.SwitchWidth,
-                row.y + (height - _style.SwitchHeight) * 0.5f, _style.SwitchWidth, _style.SwitchHeight);
-            if (_style.DrawSwitch(box, entry.Value, entry))
+            _pending.Add(() =>
             {
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                Rect box = new Rect(row.x + grid.Width - _style.SwitchWidth,
+                    row.y + (height - _style.SwitchHeight) * 0.5f, _style.SwitchWidth, _style.SwitchHeight);
+                if (!_style.DrawSwitch(box, entry.Value, entry)) return;
                 entry.Value = !entry.Value;
                 _menu.ConfigTouched();
                 if (onChanged != null) onChanged(entry.Value);
-            }
+            });
             return this;
         }
 
@@ -158,23 +211,25 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-
-            float current = deferred ? _menu.GetDraft(entry, entry.Value) : entry.Value;
-            float next = _style.DrawSlider(grid.ControlRect(row), current, min, max);
-            if (!Mathf.Approximately(next, current))
+            _pending.Add(() =>
             {
-                if (deferred)
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                float current = deferred ? _menu.GetDraft(entry, entry.Value) : entry.Value;
+                float next = _style.DrawSlider(grid.ControlRect(row), current, min, max);
+                if (!Mathf.Approximately(next, current))
                 {
-                    _menu.SetDraft(entry, next);
+                    if (deferred)
+                    {
+                        _menu.SetDraft(entry, next);
+                    }
+                    else
+                    {
+                        entry.Value = next;
+                        if (onChanged != null) onChanged(next);
+                    }
                 }
-                else
-                {
-                    entry.Value = next;
-                    if (onChanged != null) onChanged(next);
-                }
-            }
-            GUI.Label(grid.ValueRect(row), _menu.FormatNumber(entry, next, format), _style.ValueRight);
+                GUI.Label(grid.ValueRect(row), _menu.FormatNumber(entry, next, format), _style.ValueRight);
+            });
             return this;
         }
 
@@ -185,18 +240,20 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-
-            int current = Mathf.Clamp(entry.Value, min, max);
-            int next = Mathf.Clamp(Mathf.RoundToInt(_style.DrawSlider(grid.ControlRect(row), current, min, max)),
-                min, max);
-            if (next != entry.Value)
+            _pending.Add(() =>
             {
-                entry.Value = next;
-                if (onChanged != null) onChanged(next);
-            }
-            string text = next == 0 && !string.IsNullOrEmpty(zeroText) ? zeroText : next.ToString();
-            GUI.Label(grid.ValueRect(row), text, _style.ValueRight);
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                int current = Mathf.Clamp(entry.Value, min, max);
+                int next = Mathf.Clamp(Mathf.RoundToInt(_style.DrawSlider(grid.ControlRect(row), current, min, max)),
+                    min, max);
+                if (next != entry.Value)
+                {
+                    entry.Value = next;
+                    if (onChanged != null) onChanged(next);
+                }
+                string text = next == 0 && !string.IsNullOrEmpty(zeroText) ? zeroText : next.ToString();
+                GUI.Label(grid.ValueRect(row), text, _style.ValueRight);
+            });
             return this;
         }
 
@@ -207,19 +264,19 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-
-            int index = Mathf.Clamp(entry.Value, 0, names.Length - 1);
-            float width = Mathf.Min(grid.ControlWidth, _style.Unit(220f));
-            Rect box = new Rect(row.x + grid.LabelWidth, row.y + (height - _style.ButtonHeight) * 0.5f, width,
-                _style.ButtonHeight);
-            if (GUI.Button(box, names[index], _style.Button))
+            _pending.Add(() =>
             {
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                int index = Mathf.Clamp(entry.Value, 0, names.Length - 1);
+                float width = Mathf.Min(grid.ControlWidth, _style.Unit(220f));
+                Rect box = new Rect(row.x + grid.LabelWidth, row.y + (height - _style.ButtonHeight) * 0.5f, width,
+                    _style.ButtonHeight);
+                if (!GUI.Button(box, names[index], _style.Button)) return;
                 int next = (index + 1) % names.Length;
                 entry.Value = next;
                 _menu.ConfigTouched();
                 if (onChanged != null) onChanged(next);
-            }
+            });
             return this;
         }
 
@@ -228,12 +285,14 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = LabelHeight(label, grid);
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-
-            float width = _style.Unit(132f);
-            Rect box = new Rect(row.x + grid.Width - width, row.y + (height - _style.ButtonHeight) * 0.5f, width,
-                _style.ButtonHeight);
-            if (GUI.Button(box, text, _style.Button)) onClick?.Invoke();
+            _pending.Add(() =>
+            {
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                float width = _style.Unit(132f);
+                Rect box = new Rect(row.x + grid.Width - width, row.y + (height - _style.ButtonHeight) * 0.5f,
+                    width, _style.ButtonHeight);
+                if (GUI.Button(box, text, _style.Button)) onClick?.Invoke();
+            });
             return this;
         }
 
@@ -243,25 +302,25 @@ namespace Crc3d3.ModMenu
             Grid grid = EnsureGrid();
             float height = Mathf.Max(grid.RowHeight, _style.Unit(36f));
             Rect row = RowRect(height);
-            GUI.Label(grid.LabelRect(row), Content(label, null), _style.Body);
-
             float buttonWidth = _style.Unit(84f);
             float valueWidth = Mathf.Max(0f, grid.Width - grid.LabelWidth - buttonWidth - _style.Unit(10f));
-            GUI.Label(new Rect(row.x + grid.LabelWidth, row.y, valueWidth, height), value, _style.Value);
-            Rect box = new Rect(row.x + grid.Width - buttonWidth, row.y + (height - _style.ButtonHeight) * 0.5f,
-                buttonWidth, _style.ButtonHeight);
-            if (GUI.Button(box, buttonText, _style.Button)) onClick?.Invoke();
-
-            if (!string.IsNullOrEmpty(detail))
+            _pending.Add(() =>
             {
-                GUIStyle style = error ? _style.Error : _style.Hint;
-                GUIContent content = Content(detail, null);
-                float detailWidth = row.width - grid.LabelWidth;
-                float detailHeight = style.CalcHeight(content, detailWidth);
-                Rect detailRow = RowRect(detailHeight + _style.Unit(2f));
-                GUI.Label(new Rect(detailRow.x + grid.LabelWidth, detailRow.y, detailWidth, detailHeight), content,
-                    style);
-            }
+                GUI.Label(grid.LabelRect(row), Content(label, null), _style.Body);
+                GUI.Label(new Rect(row.x + grid.LabelWidth, row.y, valueWidth, height), value, _style.Value);
+                Rect box = new Rect(row.x + grid.Width - buttonWidth, row.y + (height - _style.ButtonHeight) * 0.5f,
+                    buttonWidth, _style.ButtonHeight);
+                if (GUI.Button(box, buttonText, _style.Button)) onClick?.Invoke();
+            });
+
+            if (string.IsNullOrEmpty(detail)) return this;
+            GUIStyle style = error ? _style.Error : _style.Hint;
+            GUIContent content = Content(detail, null);
+            float detailWidth = row.width - grid.LabelWidth;
+            float detailHeight = _style.TextHeight(style, content, detailWidth);
+            Rect detailRow = RowRect(detailHeight + _style.Unit(2f));
+            _pending.Add(() => GUI.Label(new Rect(detailRow.x + grid.LabelWidth, detailRow.y, detailWidth,
+                detailHeight), content, style));
             return this;
         }
 
@@ -270,9 +329,10 @@ namespace Crc3d3.ModMenu
             if (string.IsNullOrEmpty(text)) return this;
             Grid grid = EnsureGrid();
             GUIContent content = Content(text, null);
-            float height = _style.Hint.CalcHeight(content, grid.Width);
+            float height = _style.TextHeight(_style.Hint, content, grid.Width);
             Rect row = RowRect(height + _style.Unit(6f));
-            GUI.Label(new Rect(row.x, row.y + _style.Unit(2f), grid.Width, height), content, _style.Hint);
+            _pending.Add(() => GUI.Label(new Rect(row.x, row.y + _style.Unit(2f), grid.Width, height), content,
+                _style.Hint));
             return this;
         }
 
@@ -280,7 +340,8 @@ namespace Crc3d3.ModMenu
         {
             Grid grid = EnsureGrid();
             Rect row = RowRect(_style.Unit(13f));
-            _style.DrawDivider(new Rect(row.x, row.y + _style.Unit(6f), grid.Width, 1f), Theme.Divider);
+            _pending.Add(() => _style.DrawDivider(new Rect(row.x, row.y + _style.Unit(6f), grid.Width, 1f),
+                Theme.Divider));
             return this;
         }
 
@@ -288,7 +349,10 @@ namespace Crc3d3.ModMenu
         {
             Rect row = RowRect(_style.ButtonHeight + _style.Unit(10f));
             Rect box = new Rect(row.x, row.y + _style.Unit(5f), row.width, _style.ButtonHeight);
-            if (GUI.Button(box, text, _style.Ghost)) onClick?.Invoke();
+            _pending.Add(() =>
+            {
+                if (GUI.Button(box, text, _style.Ghost)) onClick?.Invoke();
+            });
             return this;
         }
     }
