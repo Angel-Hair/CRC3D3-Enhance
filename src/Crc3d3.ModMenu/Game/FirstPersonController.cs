@@ -830,7 +830,7 @@ namespace Crc3d3.ModMenu
                     _bodySkinCut.Restore();
                     return;
                 }
-                _bodySkinCut.Apply(_body, _maid, _config.BodySkinHidePercent.Value,
+                _bodySkinCut.Apply(_body, _config.BodySkinHidePercent.Value,
                     _config.HideMode.Value == 0);
             }
             catch (Exception exception)
@@ -848,7 +848,7 @@ namespace Crc3d3.ModMenu
                     _bodySkinCut.Restore();
                     return;
                 }
-                _bodySkinCut.Refresh(_body, _maid, _config.BodySkinHidePercent.Value,
+                _bodySkinCut.Refresh(_body, _config.BodySkinHidePercent.Value,
                     _config.HideMode.Value == 0);
             }
             catch (Exception exception)

@@ -20,8 +20,7 @@ namespace Crc3d3.ModMenu
             page.Card("帧率")
                 .Toggle("解除帧率限制", "关闭垂直同步并写入 Application.targetFrameRate。", config.UnlockFps,
                     _ => FpsUnlocker.ApplyFromConfig(config))
-                .IntSlider("最大帧率", "0 = 不限制。", 0, 360, config.MaxFps, "（不限）",
-                    _ => FpsUnlocker.ApplyFromConfig(config))
+                .IntSlider("最大帧率", "0 = 不限制。松开鼠标后应用。", 0, 360, config.MaxFps, "（不限）", null, true)
                 .Toggle("状态栏显示 FPS", "只影响本菜单状态栏。", config.ShowFps)
                 .ReadOnly("当前 FPS", FpsMeter.Value.ToString())
                 .ReadOnly("targetFrameRate", Application.targetFrameRate.ToString())

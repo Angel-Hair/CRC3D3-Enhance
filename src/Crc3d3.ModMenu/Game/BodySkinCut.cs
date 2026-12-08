@@ -20,7 +20,7 @@ namespace Crc3d3.ModMenu
         private float _percent = -1f;
         private bool _enabled;
 
-        internal void Apply(TBody body, Maid maid, float percent, bool enabled)
+        internal void Apply(TBody body, float percent, bool enabled)
         {
             percent = Mathf.Clamp(percent, 0f, 100f);
             if (_body == body && _enabled == enabled &&
@@ -57,7 +57,7 @@ namespace Crc3d3.ModMenu
             }
         }
 
-        internal void Refresh(TBody body, Maid maid, float percent, bool enabled)
+        internal void Refresh(TBody body, float percent, bool enabled)
         {
             if (!enabled)
             {
@@ -66,13 +66,13 @@ namespace Crc3d3.ModMenu
             }
             if (_entries.Count == 0 && body != null && percent > 0.01f)
             {
-                Apply(body, maid, percent, true);
+                Apply(body, percent, true);
                 return;
             }
             if (_body != body || Mathf.Abs(Mathf.Clamp(percent, 0f, 100f) - _percent) >= 0.01f ||
                 !EntriesValid())
             {
-                Apply(body, maid, percent, true);
+                Apply(body, percent, true);
             }
         }
 

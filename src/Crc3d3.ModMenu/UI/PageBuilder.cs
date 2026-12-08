@@ -234,7 +234,7 @@ namespace Crc3d3.ModMenu
         }
 
         internal PageBuilder IntSlider(string label, string tooltip, int min, int max, ConfigEntry<int> entry,
-            string zeroText = null, Action<int> onChanged = null)
+            string zeroText = null, Action<int> onChanged = null, bool deferred = false)
         {
             if (entry == null) return this;
             Grid grid = EnsureGrid();
@@ -243,13 +243,21 @@ namespace Crc3d3.ModMenu
             _pending.Add(() =>
             {
                 GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
-                int current = Mathf.Clamp(entry.Value, min, max);
+                int current = Mathf.Clamp(
+                    deferred ? Mathf.RoundToInt(_menu.GetDraft(entry, entry.Value)) : entry.Value, min, max);
                 int next = Mathf.Clamp(Mathf.RoundToInt(_style.DrawSlider(grid.ControlRect(row), current, min, max)),
                     min, max);
-                if (next != entry.Value)
+                if (next != current)
                 {
-                    entry.Value = next;
-                    if (onChanged != null) onChanged(next);
+                    if (deferred)
+                    {
+                        _menu.SetDraft(entry, next);
+                    }
+                    else
+                    {
+                        entry.Value = next;
+                        if (onChanged != null) onChanged(next);
+                    }
                 }
                 string text = next == 0 && !string.IsNullOrEmpty(zeroText) ? zeroText : next.ToString();
                 GUI.Label(grid.ValueRect(row), text, _style.ValueRight);

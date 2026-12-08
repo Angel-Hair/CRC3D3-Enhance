@@ -181,9 +181,15 @@ namespace Crc3d3.ModMenu
             if (!force && Input.GetMouseButton(0)) return;
             foreach (KeyValuePair<object, float> pair in _drafts)
             {
-                ConfigEntry<float> entry = pair.Key as ConfigEntry<float>;
-                if (entry == null) continue;
-                entry.Value = pair.Value;
+                if (pair.Key is ConfigEntry<float> floatEntry)
+                {
+                    floatEntry.Value = pair.Value;
+                    continue;
+                }
+                if (pair.Key is ConfigEntry<int> intEntry)
+                {
+                    intEntry.Value = Mathf.RoundToInt(pair.Value);
+                }
             }
             _drafts.Clear();
             _config.SaveIfNeeded();
