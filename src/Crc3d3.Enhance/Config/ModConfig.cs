@@ -197,20 +197,6 @@ namespace Crc3d3.Enhance
             ApplyLanguage(Language?.Value, true);
         }
 
-        /// <summary>当前配置取值（Auto / zh-CN / en）。</summary>
-        internal string LanguageValue => Language?.Value ?? Langs.Auto;
-
-        /// <summary>菜单里显示的语言名：Auto 后面附上实际判定结果。</summary>
-        internal string LanguageDisplay
-        {
-            get
-            {
-                if (!string.Equals(LanguageValue, Langs.Auto, StringComparison.OrdinalIgnoreCase))
-                    return Langs.DisplayName(S.Current);
-                return S.T("lang.autoWith", S.CurrentName);
-            }
-        }
-
         private static string T(string key) => S.T(key);
 
         /// <summary>
