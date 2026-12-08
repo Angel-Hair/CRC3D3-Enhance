@@ -1,0 +1,66 @@
+name: Release
+
+# 发布流程：
+#   1. 本地 build/build.ps1 -Pack 确认能出包，提交 dist 里的 DLL；
+#   2. 打 tag v0.4.0 推上去，在 GitHub 上发布 Release；
+#   3. 本工作流打包并把 zip 附到该 Release。
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    uses: ./.github/workflows/checks.yml
+
+  package:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # tag 与 PluginInfo.Version 必须一致：宁可发不出去，也不发错版本号。
+      - name: 版本号一致性
+        id: version
+        run: |
+          set -e
+          VER=$(python -c "import re;print(re.search(r'Version\s*=\s*\"([^\"]+)\"', open('src/Crc3d3.Enhance/PluginInfo.cs', encoding='utf-8').read()).group(1))")
+          echo "PluginInfo 版本：$VER"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VER" != "$VER" ]; then
+              echo "tag 版本（$TAG_VER）与 PluginInfo.Version（$VER）不一致" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: 组装发行包
+        run: |
+          set -e
+          python build/package.py --version "${{ steps.version.outputs.version }}" --out .
+          ls -lh crc3d3-enhance-*.zip
+
+      - name: 校验发行包
+        run: python build/package.py --verify-zip
+
+      - name: 计算校验和
+        run: |
+          set -e
+          sha256sum crc3d3-enhance-*.zip | tee SHA256SUMS.txt
+
+      - name: 附到 Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            crc3d3-enhance-*.zip
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true

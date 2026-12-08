@@ -1,0 +1,55 @@
+name: Checks
+
+# 可复用工作流：CI 与 Release 共用同一套校验，避免两边口径不一致。
+on:
+  workflow_call:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 注意：这里不编译 DLL。编译需要游戏自带的 Assembly-CSharp.dll 与 BepInEx，
+      # 两者都不能入库；可编译性由本地 build/build.ps1 保证，CI 只校验入库的产物。
+      - name: 文案表校验
+        run: python tools/i18n_check.py
+
+      - name: 入库 DLL 与源码一致
+        run: python build/package.py --verify-source
+
+      - name: 发行包清单
+        run: python build/package.py --dry-run
+
+      - name: 版本号与 README 一致
+        run: |
+          set -e
+          VER=$(python -c "import re;print(re.search(r'Version\s*=\s*\"([^\"]+)\"', open('src/Crc3d3.Enhance/PluginInfo.cs', encoding='utf-8').read()).group(1))")
+          echo "PluginInfo 版本：$VER"
+          for f in README.md README.en.md; do
+            test -f "$f" || { echo "缺少 $f"; exit 1; }
+            grep -q "CRC3D3 Enhance $VER loaded" "$f" || { echo "$f 里的版本号没跟着改：$VER"; exit 1; }
+          done
+          grep -q 'README.en.md' README.md
+          grep -q 'README.md' README.en.md
+
+      - name: 仓库卫生
+        run: |
+          set -e
+          bad=$(git ls-files | grep -Ei '\.(zip|7z|rar|pdb|aba|ct|arc|unity3d|ttf|otf|save|preset|tex)$' || true)
+          if [ -n "$bad" ]; then echo "以下文件不允许入库："; echo "$bad"; exit 1; fi
+
+          # DLL 只允许出现在 dist 的插件目录：CI 靠它打包。
+          bad=$(git ls-files '*.dll' | grep -v '^dist/BepInEx/plugins/Crc3d3.Enhance/' || true)
+          if [ -n "$bad" ]; then echo "以下 DLL 不允许入库："; echo "$bad"; exit 1; fi
+
+          bad=$(git ls-files | grep -E '(^|/)(bin|obj)/' || true)
+          if [ -n "$bad" ]; then echo "编译中间产物不允许入库："; echo "$bad"; exit 1; fi
+
+          big=$(git ls-files -z | xargs -0 -I{} sh -c 'test -f "{}" && s=$(wc -c < "{}") && [ "$s" -gt 5242880 ] && echo "{} ($s bytes)"' || true)
+          if [ -n "$big" ]; then echo "以下文件超过 5MB："; echo "$big"; exit 1; fi
+          echo OK
