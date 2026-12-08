@@ -4,36 +4,47 @@ namespace Crc3d3.Enhance
 {
     internal sealed class SystemPage : ModPage
     {
-        internal override string Title => "系统";
+        internal override string Title => S.T("menu.page.system");
 
         internal override void Draw(PageBuilder page)
         {
             ModConfig config = page.Config;
 
-            page.Card("常规")
-                .Toggle("启用 MOD", "关闭后停止接管相机和帧率，菜单仍可打开。", config.Enabled, value =>
+            page.Card(S.T("sys.card.general"))
+                .Toggle(S.T("sys.enabled.label"), S.T("sys.enabled.tip"), config.Enabled, value =>
                 {
-                    if (!value) page.Menu.FirstPerson.StopExternally("MOD 已关闭。");
+                    if (!value) page.Menu.FirstPerson.StopExternally("fps.stop.modOff");
                 })
-                .Hint("菜单快捷键在“快捷键”页修改。");
+                .Hint(S.T("sys.general.hint"));
 
-            page.Card("帧率")
-                .Toggle("解除帧率限制", "关闭垂直同步并写入 Application.targetFrameRate。", config.UnlockFps,
+            page.Card(S.T("sys.card.lang"))
+                .ChoiceValue(S.T("lang.label"), S.T("lang.tip"), config.Language, Langs.ConfigValues,
+                    value => value == Langs.Auto
+                        ? S.T("lang.autoWith", S.CurrentName)
+                        : Langs.DisplayName(value == Langs.ZhCn ? Lang.ZhCn : Lang.En),
+                    value => config.SetLanguage(value))
+                .ReadOnly(S.T("lang.detected"), Application.systemLanguage + " → " + S.CurrentName)
+                .Hint(S.T("lang.hint"));
+
+            page.Card(S.T("sys.card.fps"))
+                .Toggle(S.T("sys.unlockFps.label"), S.T("sys.unlockFps.tip"), config.UnlockFps,
                     _ => FpsUnlocker.ApplyFromConfig(config))
-                .IntSlider("最大帧率", "0 = 不限制。松开鼠标后应用。", 0, 360, config.MaxFps, "（不限）", null, true)
-                .Toggle("状态栏显示 FPS", "只影响本菜单状态栏。", config.ShowFps)
-                .ReadOnly("当前 FPS", FpsMeter.Value.ToString())
-                .ReadOnly("targetFrameRate", Application.targetFrameRate.ToString())
-                .ReadOnly("vSyncCount", QualitySettings.vSyncCount.ToString())
-                .Hint("解锁后 GPU 占用和发热会上升；游戏设置界面里的“垂直同步”显示可能仍是旧值，实际以运行时为准。");
+                .IntSlider(S.T("sys.maxFps.label"), S.T("sys.maxFps.tip"), 0, 360, config.MaxFps,
+                    S.T("sys.maxFps.zero"), null, true)
+                .Toggle(S.T("sys.showFps.label"), S.T("sys.showFps.tip"), config.ShowFps)
+                .ReadOnly(S.T("sys.currentFps.label"), FpsMeter.Value.ToString())
+                .ReadOnly(S.T("sys.targetFrameRate.label"), Application.targetFrameRate.ToString())
+                .ReadOnly(S.T("sys.vsync.label"), QualitySettings.vSyncCount.ToString())
+                .Hint(S.T("sys.fps.hint"));
 
-            page.Card("界面")
-                .Slider("界面缩放", "菜单整体缩放；松开鼠标后应用，避免拖动时窗口抖动。", 0.8f, 1.5f, config.UiScale,
+            page.Card(S.T("sys.card.ui"))
+                .Slider(S.T("sys.uiScale.label"), S.T("sys.uiScale.tip"), 0.8f, 1.5f, config.UiScale,
                     "0.00", true)
-                .Slider("字体缩放", "只调整字号；松开鼠标后应用。", 0.8f, 1.5f, config.FontScale, "0.00", true)
-                .Hint("中文字体优先使用微软雅黑/Noto，找不到时回退到游戏内字体或 Arial。");
+                .Slider(S.T("sys.fontScale.label"), S.T("sys.fontScale.tip"), 0.8f, 1.5f, config.FontScale,
+                    "0.00", true)
+                .Hint(S.T("sys.font.hint"));
 
-            page.Action("恢复系统页默认值", () =>
+            page.Action(S.T("sys.reset"), () =>
             {
                 config.UnlockFps.Value = false;
                 config.MaxFps.Value = 0;
@@ -42,7 +53,7 @@ namespace Crc3d3.Enhance
                 config.FontScale.Value = 1.25f;
                 config.SaveIfNeeded();
                 FpsUnlocker.ApplyFromConfig(config);
-                page.Menu.SetStatus("系统页已恢复默认值。");
+                page.Menu.SetStatus(S.T("sys.reset.done"));
             });
         }
     }

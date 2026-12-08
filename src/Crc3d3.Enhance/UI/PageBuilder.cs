@@ -288,6 +288,36 @@ namespace Crc3d3.Enhance
             return this;
         }
 
+        /// <summary>
+        /// 取值是字符串的循环选择（例如语言 Auto/zh-CN/en）。
+        /// 显示文本交给 <paramref name="display"/>，因为同一取值可能要随当前语言改写。
+        /// </summary>
+        internal PageBuilder ChoiceValue(string label, string tooltip, ConfigEntry<string> entry, string[] values,
+            Func<string, string> display, Action<string> onChanged = null)
+        {
+            if (entry == null || values == null || values.Length == 0) return this;
+            Grid grid = EnsureGrid();
+            float height = LabelHeight(label, grid);
+            Rect row = RowRect(height);
+            _pending.Add(() =>
+            {
+                GUI.Label(grid.LabelRect(row), Content(label, tooltip), _style.Body);
+                string current = entry.Value ?? values[0];
+                int index = Array.IndexOf(values, current);
+                if (index < 0) index = 0;
+                float width = Mathf.Min(grid.ControlWidth, _style.Unit(220f));
+                Rect box = new Rect(row.x + grid.LabelWidth, row.y + (height - _style.ButtonHeight) * 0.5f, width,
+                    _style.ButtonHeight);
+                string shown = display != null ? display(current) : current;
+                if (!GUI.Button(box, shown, _style.Button)) return;
+                string next = values[(index + 1) % values.Length];
+                entry.Value = next;
+                _menu.ConfigTouched();
+                if (onChanged != null) onChanged(next);
+            });
+            return this;
+        }
+
         internal PageBuilder Button(string label, string tooltip, string text, Action onClick)
         {
             Grid grid = EnsureGrid();

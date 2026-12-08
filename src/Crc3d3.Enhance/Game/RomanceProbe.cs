@@ -1,20 +1,19 @@
 using CRCRomanceSystem;
-using UnityEngine;
 
 namespace Crc3d3.Enhance
 {
     internal static class RomanceProbe
     {
-        internal static bool TryGet(out Maid actor, out string reason)
+        internal static bool TryGet(out Maid actor, out Reason reason)
         {
             actor = null;
-            reason = string.Empty;
+            reason = Reason.None;
             try
             {
                 PlayController controller = PlayController.Active;
                 if (controller == null || !controller.isActiveAndEnabled)
                 {
-                    reason = "夜战会话未开始";
+                    reason = new Reason("reason.romance.noSession");
                     return false;
                 }
 
@@ -22,38 +21,38 @@ namespace Crc3d3.Enhance
                 if (owner == null || !owner.IsSessionOpen || owner.SessionParams == null ||
                     owner.SessionParams.PlayStatus == null)
                 {
-                    reason = "夜战会话未打开";
+                    reason = new Reason("reason.romance.notOpen");
                     return false;
                 }
 
                 if (owner.RomanceSystemPhaseManager == null ||
                     owner.RomanceSystemPhaseManager.NowPhase != RomanceSystemPhaseObject.RomanceSystemPhaseName.Main)
                 {
-                    reason = "不在夜战主阶段";
+                    reason = new Reason("reason.romance.notMainPhase");
                     return false;
                 }
 
                 actor = GameProbe.ActivePlayerActor();
                 if (actor == null)
                 {
-                    reason = "夜战中没有玩家男主 actor";
+                    reason = new Reason("reason.romance.noActor");
                     return false;
                 }
                 if (!actor.Visible)
                 {
-                    reason = "男主当前被剧情隐藏";
+                    reason = new Reason("reason.romance.actorHidden");
                     return false;
                 }
                 if (actor.body0 == null || !actor.body0.isLoadedBody || actor.body0.trsHead == null)
                 {
-                    reason = "男主模型/头部骨骼尚未加载";
+                    reason = new Reason("reason.romance.bodyNotLoaded");
                     return false;
                 }
                 return true;
             }
             catch (System.Exception exception)
             {
-                reason = "夜战状态读取失败：" + GameProbe.ShortError(exception);
+                reason = new Reason("reason.romance.readFailed", GameProbe.ShortError(exception));
                 return false;
             }
         }

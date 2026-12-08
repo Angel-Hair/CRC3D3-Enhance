@@ -68,8 +68,12 @@ namespace Crc3d3.Enhance
         private bool _menuOpen;
         private float _graceUntil;
         private float _nextRefresh;
-        private string _status = "未激活";
-        private string _lastStopReason = string.Empty;
+        private Reason _status = Reason.None;
+        private Reason _lastStopReason = Reason.None;
+        private Reason _cityReason = Reason.None;
+        private Reason _romanceReason = Reason.None;
+        private bool _cityOk;
+        private bool _romanceOk;
         private bool _debug;
 
         internal FirstPersonController(ModConfig config)
@@ -81,9 +85,11 @@ namespace Crc3d3.Enhance
 
         internal static bool IsActive => Instance != null && Instance._active;
 
-        internal string CityDiagnostic { get; private set; } = "未检测";
+        internal string CityDiagnostic =>
+            _cityOk ? S.T("fps.diag.available") : ReasonText(_cityReason, "fps.diag.notChecked");
 
-        internal string RomanceDiagnostic { get; private set; } = "未检测";
+        internal string RomanceDiagnostic =>
+            _romanceOk ? S.T("fps.diag.available") : ReasonText(_romanceReason, "fps.diag.notChecked");
 
         internal bool FreeLookActive =>
             _active && (_mode == Mode.City ? _rig.FreeLook : _romanceFreeLook);
@@ -92,20 +98,27 @@ namespace Crc3d3.Enhance
         {
             get
             {
-                if (!_config.Enabled.Value) return "MOD 已关闭";
-                if (!_config.FirstPersonEnabled.Value) return "第一人称已关闭";
+                if (!_config.Enabled.Value) return S.T("fps.status.modOff");
+                if (!_config.FirstPersonEnabled.Value) return S.T("fps.status.fpOff");
                 if (_active)
                 {
-                    string mode = _mode == Mode.City ? "城市" : "夜战";
-                    string look = FreeLookActive ? " · 自由视角" : string.Empty;
-                    string recenter = _recentering ? " · 回中" : string.Empty;
-                    return mode + "已激活" + look + recenter;
+                    string mode = _mode == Mode.City
+                        ? S.T("fps.status.cityName")
+                        : S.T("fps.status.romanceName");
+                    string look = FreeLookActive ? S.T("fps.status.freeLook") : string.Empty;
+                    string recenter = _recentering ? S.T("fps.status.recenter") : string.Empty;
+                    return mode + S.T("fps.status.active") + look + recenter;
                 }
-                if (!string.IsNullOrEmpty(_lastStopReason)) return _lastStopReason + "（按 " +
-                    _config.ToggleHotkey.DisplayName() + " 可重试）";
-                return _status;
+                if (_lastStopReason.IsSet)
+                {
+                    return S.T("fps.status.retry", _lastStopReason.Text, _config.ToggleHotkey.DisplayName());
+                }
+                return _status.IsSet ? _status.Text : S.T("fps.status.idle");
             }
         }
+
+        private static string ReasonText(Reason reason, string fallbackKey) =>
+            reason.IsSet ? reason.Text : S.T(fallbackKey);
 
         internal static bool BlocksOrbit(UltimateOrbitCamera camera)
         {
@@ -191,7 +204,7 @@ namespace Crc3d3.Enhance
             if (_active && (_maid == null || !_maid.gameObject.scene.isLoaded ||
                             _maid.gameObject.scene.handle != _sceneHandle))
             {
-                StopInternal(true, true, "场景切换，已退出第一人称", false);
+                StopInternal(true, true, new Reason("fps.stop.sceneChanged"), false);
                 return;
             }
             if (_active && _mode == Mode.City && _ownsCursor && !_menuOpen &&
@@ -202,17 +215,20 @@ namespace Crc3d3.Enhance
 
             if (!_config.Enabled.Value || !_config.FirstPersonEnabled.Value)
             {
-                if (_active) StopInternal(true, true, "功能已关闭");
+                if (_active) StopInternal(true, true,
+                    new Reason(_config.Enabled.Value ? "fps.stop.fpOff" : "fps.stop.modOff"));
                 return;
             }
 
             bool sessionToggle = !_menuOpen && _config.ToggleHotkey.IsDown();
             bool lookToggle = !_menuOpen && GameProbe.IsGameFocused && _config.FreeLookHotkey.IsDown();
 
-            bool cityOk = TryCity(sessionToggle, out string cityReason);
-            bool romanceOk = TryRomance(out Maid romanceActor, out string romanceReason);
-            CityDiagnostic = cityOk ? "可用" : cityReason;
-            RomanceDiagnostic = romanceOk ? "可用" : romanceReason;
+            bool cityOk = TryCity(sessionToggle, out Reason cityReason);
+            bool romanceOk = TryRomance(out Maid romanceActor, out Reason romanceReason);
+            _cityOk = cityOk;
+            _romanceOk = romanceOk;
+            _cityReason = cityReason;
+            _romanceReason = romanceReason;
 
             int sessionKey = RomanceProbe.SessionKey();
             if (sessionKey != _romanceSessionKey)
@@ -232,7 +248,7 @@ namespace Crc3d3.Enhance
                 if (_active)
                 {
                     if (_mode == Mode.Romance) _romanceAutoSuppressed = true;
-                    StopInternal(true, _mode != Mode.Romance, "已手动关闭");
+                    StopInternal(true, _mode != Mode.Romance, new Reason("fps.stop.manual"));
                     return;
                 }
                 if (cityOk)
@@ -245,8 +261,8 @@ namespace Crc3d3.Enhance
                     StartRomance(romanceActor);
                     return;
                 }
-                _status = "当前不能进入第一人称：" + (cityOk ? romanceReason : cityReason);
-                _lastStopReason = string.Empty;
+                _status = new Reason("fps.stop.cannotEnter", cityOk ? romanceReason : cityReason);
+                _lastStopReason = Reason.None;
                 return;
             }
 
@@ -258,7 +274,7 @@ namespace Crc3d3.Enhance
                     if (!cityOk)
                     {
                         if (grace) return;
-                        StopInternal(true, true, "城市条件失效：" + cityReason, false);
+                        StopInternal(true, true, new Reason("fps.stop.cityLost", cityReason), false);
                         return;
                     }
                     UpdateCity(deltaTime);
@@ -268,12 +284,12 @@ namespace Crc3d3.Enhance
                     if (!romanceOk)
                     {
                         if (grace) return;
-                        SuspendRomance("夜战条件失效：" + romanceReason);
+                        SuspendRomance(new Reason("fps.stop.romanceLost", romanceReason));
                         return;
                     }
                     if (romanceActor != _maid)
                     {
-                        StopInternal(true, false, "夜战玩家 actor 变化", false);
+                        StopInternal(true, false, new Reason("fps.stop.actorChanged"), false);
                         StartRomance(romanceActor);
                         return;
                     }
@@ -291,27 +307,27 @@ namespace Crc3d3.Enhance
             {
                 StartRomance(romanceActor);
             }
-            else if (!romanceOk && string.IsNullOrEmpty(_lastStopReason))
+            else if (!romanceOk && !_lastStopReason.IsSet)
             {
                 _status = romanceReason;
             }
         }
 
-        private bool TryCity(bool forceChase, out string reason)
+        private bool TryCity(bool forceChase, out Reason reason)
         {
-            reason = string.Empty;
+            reason = Reason.None;
             try
             {
-                if (!GameProbe.IsReady) { reason = "游戏尚未初始化"; return false; }
-                if (GameProbe.IsAdvMode) { reason = "当前是剧情/ADV 模式"; return false; }
-                if (!GameProbe.IsFieldOperationEnabled) { reason = "当前不能自由活动"; return false; }
+                if (!GameProbe.IsReady) { reason = new Reason("reason.city.notReady"); return false; }
+                if (GameProbe.IsAdvMode) { reason = new Reason("reason.city.adv"); return false; }
+                if (!GameProbe.IsFieldOperationEnabled) { reason = new Reason("reason.city.noField"); return false; }
                 PlayerMoveController player = GameProbe.Player;
-                if (player == null || player.maid == null) { reason = "没有玩家移动控制器"; return false; }
+                if (player == null || player.maid == null) { reason = new Reason("reason.city.noPlayer"); return false; }
                 Maid maid = player.maid;
-                if (!maid.Visible) { reason = "玩家当前不可见"; return false; }
+                if (!maid.Visible) { reason = new Reason("reason.city.invisible"); return false; }
                 if (maid.body0 == null || !maid.body0.isLoadedBody || maid.body0.trsHead == null)
                 {
-                    reason = "玩家模型/头部未加载";
+                    reason = new Reason("reason.city.noBody");
                     return false;
                 }
                 PlayerMoveController.CameraMode mode = player.GetCurrentCameraMode();
@@ -321,51 +337,51 @@ namespace Crc3d3.Enhance
                                  (holding && mode == PlayerMoveController.CameraMode.TPS_HoldingHand);
                 if (!validMode)
                 {
-                    reason = "当前不是头部/肩部第三人称" + (holding ? "/牵手视角" : "");
+                    reason = new Reason(holding ? "reason.city.cameraModeHolding" : "reason.city.cameraMode");
                     return false;
                 }
-                if (!player.isChasePlayerCamera) { reason = "相机不跟随玩家"; return false; }
-                if (player.IsMoveSuppressed) { reason = "玩家移动被剧情锁定"; return false; }
+                if (!player.isChasePlayerCamera) { reason = new Reason("reason.city.notChasing"); return false; }
+                if (player.IsMoveSuppressed) { reason = new Reason("reason.city.moveSuppressed"); return false; }
                 CameraMain camera = player.Camera;
-                if (!GameProbe.CameraUsable(camera)) { reason = "主相机不可用"; return false; }
-                if (GameProbe.HasCameraTween(camera)) { reason = "相机正在补间"; return false; }
+                if (!GameProbe.CameraUsable(camera)) { reason = new Reason("reason.city.noCamera"); return false; }
+                if (GameProbe.HasCameraTween(camera)) { reason = new Reason("reason.city.tween"); return false; }
                 // 追走相机要遍历全部对象，只在激活、开菜单或按切换键时才查。
                 if ((_active || SettingsMenu.IsOpen || forceChase) && GameProbe.HasCameraChase(forceChase))
                 {
-                    reason = "相机正在追踪";
+                    reason = new Reason("reason.city.chase");
                     return false;
                 }
-                if (GameProbe.IsPhotoModeActive) { reason = "拍照模式占用相机"; return false; }
-                if (GameProbe.IsNativeFpsActive) { reason = "原生 FPSCamera 正在使用相机"; return false; }
+                if (GameProbe.IsPhotoModeActive) { reason = new Reason("reason.city.photo"); return false; }
+                if (GameProbe.IsNativeFpsActive) { reason = new Reason("reason.city.nativeFps"); return false; }
                 return true;
             }
             catch (Exception exception)
             {
-                reason = "城市状态读取失败：" + GameProbe.ShortError(exception);
+                reason = new Reason("reason.city.readFailed", GameProbe.ShortError(exception));
                 return false;
             }
         }
 
-        private bool TryRomance(out Maid actor, out string reason)
+        private bool TryRomance(out Maid actor, out Reason reason)
         {
             actor = null;
             if (!RomanceProbe.TryGet(out actor, out reason)) return false;
             try
             {
                 CameraMain camera = GameProbe.MainCamera;
-                if (!GameProbe.CameraUsable(camera)) { reason = "主相机不可用"; return false; }
-                if (GameProbe.IsPhotoModeActive) { reason = "拍照模式占用相机"; return false; }
-                if (GameProbe.IsNativeFpsActive) { reason = "原生 FPSCamera 正在使用相机"; return false; }
+                if (!GameProbe.CameraUsable(camera)) { reason = new Reason("reason.city.noCamera"); return false; }
+                if (GameProbe.IsPhotoModeActive) { reason = new Reason("reason.city.photo"); return false; }
+                if (GameProbe.IsNativeFpsActive) { reason = new Reason("reason.city.nativeFps"); return false; }
                 if (actor == null || actor.body0 == null || actor.body0.trsHead == null)
                 {
-                    reason = "男主模型/头部未加载";
+                    reason = new Reason("reason.romance.bodyNotLoaded");
                     return false;
                 }
                 return true;
             }
             catch (Exception exception)
             {
-                reason = "夜战相机状态读取失败：" + GameProbe.ShortError(exception);
+                reason = new Reason("reason.romance.cameraReadFailed", GameProbe.ShortError(exception));
                 return false;
             }
         }
@@ -379,7 +395,7 @@ namespace Crc3d3.Enhance
                 PlayerMoveController player = GameProbe.Player;
                 if (player == null) return;
                 _mode = Mode.City;
-                _lastStopReason = string.Empty;
+                _lastStopReason = Reason.None;
                 _maid = player.maid;
                 _body = _maid.body0;
                 _head = _body.trsHead;
@@ -388,7 +404,7 @@ namespace Crc3d3.Enhance
                 _main = player.Camera;
                 _lens = _main != null ? _main.camera : null;
                 _orbit = _main != null ? _main.GetComponent<UltimateOrbitCamera>() : null;
-                if (_orbit == null || _lens == null) throw new InvalidOperationException("主相机缺少 Orbit/Camera 组件");
+                if (_orbit == null || _lens == null) throw new InvalidOperationException("main camera is missing the orbit/camera component");
 
                 _sceneHandle = maidSceneHandle();
                 _fieldPosition = _main.transform.position;
@@ -413,17 +429,18 @@ namespace Crc3d3.Enhance
 
                 SaveAndTakeCursor(!_menuOpen);
                 try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
-                catch (Exception headException) { Plugin.Log?.LogWarning("城市头部隐藏失败：" + headException.Message); }
+                catch (Exception headException) { Plugin.Log?.LogWarning("[FPS] city head hide failed: " + headException.Message); }
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
                 _wantRomance = false;
-                _status = "城市第一人称";
+                _status = new Reason("fps.status.startCity");
                 Plugin.Log?.LogInfo("[FPS] start city");
             }
             catch (Exception exception)
             {
-                StopInternal(true, true, "进入城市第一人称失败：" + GameProbe.ShortError(exception), false);
+                StopInternal(true, true,
+                    new Reason("fps.stop.startCityFailed", GameProbe.ShortError(exception)), false);
                 Plugin.Log?.LogError(exception);
             }
         }
@@ -434,7 +451,7 @@ namespace Crc3d3.Enhance
             {
                 if (actor == null) return;
                 _mode = Mode.Romance;
-                _lastStopReason = string.Empty;
+                _lastStopReason = Reason.None;
                 _maid = actor;
                 _body = actor.body0;
                 _head = _body.trsHead;
@@ -443,7 +460,7 @@ namespace Crc3d3.Enhance
                 _main = GameProbe.MainCamera;
                 _lens = _main != null ? _main.camera : null;
                 _orbit = _main != null ? _main.GetComponent<UltimateOrbitCamera>() : null;
-                if (_lens == null) throw new InvalidOperationException("主相机不可用");
+                if (_lens == null) throw new InvalidOperationException("main camera unavailable");
 
                 _sceneHandle = maidSceneHandle();
                 _fieldPosition = _main.transform.position;
@@ -469,17 +486,18 @@ namespace Crc3d3.Enhance
                 _menuReleasedCursor = false;
 
                 try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
-                catch (Exception headException) { Plugin.Log?.LogWarning("夜战头部隐藏失败：" + headException.Message); }
+                catch (Exception headException) { Plugin.Log?.LogWarning("[FPS] romance head hide failed: " + headException.Message); }
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
                 _wantRomance = true;
-                _status = "夜战第一人称";
+                _status = new Reason("fps.status.startRomance");
                 Plugin.Log?.LogInfo("[FPS] start romance");
             }
             catch (Exception exception)
             {
-                StopInternal(true, false, "进入夜战第一人称失败：" + GameProbe.ShortError(exception), false);
+                StopInternal(true, false,
+                    new Reason("fps.stop.startRomanceFailed", GameProbe.ShortError(exception)), false);
                 Plugin.Log?.LogError(exception);
             }
         }
@@ -488,10 +506,10 @@ namespace Crc3d3.Enhance
 
         private void UpdateCity(float deltaTime)
         {
-            if (_maid == null || _body == null) { StopInternal(true, true, "玩家对象丢失", false); return; }
+            if (_maid == null || _body == null) { StopInternal(true, true, new Reason("fps.stop.playerLost"), false); return; }
             if (!_menuOpen && Cursor.lockState != CursorLockMode.Locked)
             {
-                StopInternal(true, true, "游戏释放了光标，已退出第一人称", true);
+                StopInternal(true, true, new Reason("fps.stop.cursorReleased"), true);
                 return;
             }
 
@@ -506,7 +524,7 @@ namespace Crc3d3.Enhance
             {
                 _nextRefresh = Time.unscaledTime + 0.15f;
                 try { _headVisibility.Refresh(_maid); }
-                catch (Exception exception) { Plugin.Log?.LogWarning("城市头部隐藏刷新失败：" + exception.Message); }
+                catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] city head hide refresh failed: " + exception.Message); }
                 RefreshBodySkinCut();
             }
         }
@@ -584,7 +602,7 @@ namespace Crc3d3.Enhance
 
         private void UpdateRomance(float deltaTime)
         {
-            if (_maid == null || _body == null || _head == null) { SuspendRomance("夜战男主对象丢失"); return; }
+            if (_maid == null || _body == null || _head == null) { SuspendRomance(new Reason("fps.stop.romanceActorLost")); return; }
 
             if (!_config.RomanceFreeLook.Value && _romanceFreeLook)
             {
@@ -633,7 +651,7 @@ namespace Crc3d3.Enhance
             {
                 _nextRefresh = Time.unscaledTime + 0.15f;
                 try { _headVisibility.Refresh(_maid); }
-                catch (Exception exception) { Plugin.Log?.LogWarning("夜战头部隐藏刷新失败：" + exception.Message); }
+                catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] romance head hide refresh failed: " + exception.Message); }
                 RefreshBodySkinCut();
             }
         }
@@ -672,7 +690,7 @@ namespace Crc3d3.Enhance
         {
             if (!_active)
             {
-                _status = "第一人称未激活，无法切换视角模式";
+                _status = new Reason("fps.status.notActiveToggle");
                 return;
             }
             if (_mode == Mode.City) ToggleCityFreeLook();
@@ -694,7 +712,7 @@ namespace Crc3d3.Enhance
                 _idleBodyYaw = _rig.BodyYaw;
                 _wasMoving = IsMoving(GameProbe.Player);
             }
-            _status = enable ? "城市自由视角" : "城市第一人称";
+            _status = new Reason(enable ? "fps.status.cityFree" : "fps.status.startCity");
             if (_debug) Plugin.Log?.LogInfo("[FPS] city free-look=" + enable);
         }
 
@@ -703,11 +721,11 @@ namespace Crc3d3.Enhance
             if (!_active || _mode != Mode.Romance) return;
             if (!_config.RomanceFreeLook.Value)
             {
-                _status = "夜战自由视角已在菜单里关闭";
+                _status = new Reason("fps.status.romanceFreeDisabled");
                 return;
             }
             SetRomanceFreeLook(!_romanceFreeLook, !_menuOpen);
-            _status = _romanceFreeLook ? "夜战自由视角" : "夜战第一人称";
+            _status = new Reason(_romanceFreeLook ? "fps.status.romanceFree" : "fps.status.startRomance");
         }
 
         private void SetRomanceFreeLook(bool enable, bool handleCursor)
@@ -753,7 +771,7 @@ namespace Crc3d3.Enhance
                 if (_mode == Mode.City && (GameProbe.IsAdvMode || !GameProbe.IsFieldOperationEnabled))
                 {
                     if (Time.unscaledTime < _graceUntil) return;
-                    StopInternal(true, true, "游戏接管相机（剧情/事件），已退出第一人称", false);
+                    StopInternal(true, true, new Reason("fps.stop.cameraTakenOver"), false);
                     return;
                 }
                 _main.isNearClipUpdateEnabled = false;
@@ -767,7 +785,8 @@ namespace Crc3d3.Enhance
             catch (Exception exception)
             {
                 LogError(exception);
-                StopInternal(true, true, "相机更新失败：" + GameProbe.ShortError(exception), false);
+                StopInternal(true, true,
+                    new Reason("fps.stop.cameraFailed", GameProbe.ShortError(exception)), false);
             }
         }
 
@@ -817,7 +836,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("切换隐藏模式失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[FPS] switch hide mode failed: " + exception.Message);
             }
         }
 
@@ -835,7 +854,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("应用身体皮肤裁剪失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[FPS] apply body skin cut failed: " + exception.Message);
             }
         }
 
@@ -853,7 +872,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("刷新身体皮肤裁剪失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[FPS] refresh body skin cut failed: " + exception.Message);
             }
         }
 
@@ -900,18 +919,19 @@ namespace Crc3d3.Enhance
 
         // ------------------------------------------------------------------ 停止
 
-        internal void StopExternally(string reason, bool restoreCameraPose = true)
+        /// <summary>由外部（插件、菜单、场景切换）停止，reasonKey 是 <see cref="StringTable"/> 的 key。</summary>
+        internal void StopExternally(string reasonKey, bool restoreCameraPose = true)
         {
-            StopInternal(true, true, reason, restoreCameraPose);
+            StopInternal(true, true, new Reason(reasonKey), restoreCameraPose);
         }
 
-        private void SuspendRomance(string reason)
+        private void SuspendRomance(Reason reason)
         {
             StopInternal(true, false, reason, false);
             _wantRomance = true;
         }
 
-        private void StopInternal(bool restoreCursor, bool clearWant, string reason, bool restoreCameraPose = true)
+        private void StopInternal(bool restoreCursor, bool clearWant, Reason reason, bool restoreCameraPose = true)
         {
             bool wasActive = _active;
             Mode stopMode = _mode;
@@ -941,7 +961,7 @@ namespace Crc3d3.Enhance
             _nearClipCaptured = false;
             _bodySkinCut.Restore();
             try { _headVisibility.Stop(); }
-            catch (Exception exception) { Plugin.Log?.LogWarning("恢复头部隐藏失败：" + exception.Message); }
+            catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] restore head visibility failed: " + exception.Message); }
             _maid = null;
             _body = null;
             _head = null;
@@ -955,9 +975,12 @@ namespace Crc3d3.Enhance
             _menuReleasedCursor = false;
             _rig.Reset(0f);
             if (clearWant) _wantRomance = false;
-            if (wasActive) _status = reason;
-            if (wasActive) _lastStopReason = reason;
-            if (wasActive) Plugin.Log?.LogInfo("[FPS] stop: " + reason);
+            if (wasActive)
+            {
+                _status = reason;
+                _lastStopReason = reason;
+                Plugin.Log?.LogInfo("[FPS] stop: " + reason.English);
+            }
         }
 
         // ------------------------------------------------------------------ 光标

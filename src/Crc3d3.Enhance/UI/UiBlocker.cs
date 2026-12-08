@@ -106,11 +106,11 @@ namespace Crc3d3.Enhance
                 _root = root;
                 _nextRetry = 0f;
                 SetActive(_wanted);
-                Plugin.Log?.LogInfo("[UI] 射线拦截层已创建");
+                Plugin.Log?.LogInfo("[UI] raycast blocker created");
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("创建射线拦截层失败：" + GameProbe.ShortError(exception));
+                Plugin.Log?.LogWarning("[UI] create raycast blocker failed: " + GameProbe.ShortError(exception));
                 _root = null;
             }
         }
@@ -124,7 +124,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("切换射线拦截层失败：" + GameProbe.ShortError(exception));
+                Plugin.Log?.LogWarning("[UI] toggle raycast blocker failed: " + GameProbe.ShortError(exception));
                 _root = null;
             }
         }

@@ -42,7 +42,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Log.LogError("初始化失败：" + exception);
+                Log.LogError("[Mod] init failed: " + exception);
             }
         }
 
@@ -61,7 +61,7 @@ namespace Crc3d3.Enhance
             catch (Exception exception)
             {
                 Log?.LogError(exception);
-                try { FirstPerson?.StopExternally("更新异常，已恢复相机。", false); } catch { }
+                try { FirstPerson?.StopExternally("fps.stop.updateFailed", false); } catch { }
             }
         }
 
@@ -76,7 +76,7 @@ namespace Crc3d3.Enhance
             try
             {
                 Menu?.Close();
-                FirstPerson?.StopExternally("场景切换，已退出第一人称。", false);
+                FirstPerson?.StopExternally("fps.stop.sceneChanged", false);
             }
             catch (Exception exception) { Log?.LogError(exception); }
         }
@@ -86,7 +86,7 @@ namespace Crc3d3.Enhance
             try
             {
                 SceneManager.activeSceneChanged -= OnSceneChanged;
-                FirstPerson?.StopExternally("插件卸载");
+                FirstPerson?.StopExternally("fps.stop.pluginUnload");
                 Menu?.Dispose();
                 HarmonyPatches.Dispose();
                 FpsUnlocker.Restore();

@@ -136,7 +136,7 @@ namespace Crc3d3.Enhance
             }
             _chaseScanCount++;
             if (now < _chaseLogAt) return;
-            Plugin.Log?.LogInfo("[Probe] 追走相机扫描 " + _chaseScanCount + " 次/秒");
+            Plugin.Log?.LogInfo("[Probe] camera chase scans last second: " + _chaseScanCount);
             _chaseScanCount = 0;
             _chaseLogAt = now + 1f;
         }

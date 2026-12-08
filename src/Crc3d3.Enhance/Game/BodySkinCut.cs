@@ -53,7 +53,7 @@ namespace Crc3d3.Enhance
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("身体皮肤裁剪失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[Body] body skin cut failed: " + exception.Message);
             }
         }
 
@@ -194,7 +194,7 @@ namespace Crc3d3.Enhance
             catch (Exception exception)
             {
                 UnityEngine.Object.Destroy(clone);
-                Plugin.Log?.LogWarning("裁身体网格失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[Body] cutting body mesh failed: " + exception.Message);
                 AddFallback(renderer);
                 return;
             }
@@ -226,7 +226,8 @@ namespace Crc3d3.Enhance
 
         private void AddFallback(SkinnedMeshRenderer renderer)
         {
-            Plugin.Log?.LogWarning("身体网格不可读，裁剪回退为隐藏整个身体皮肤：" + renderer.name);
+            Plugin.Log?.LogWarning("[Body] mesh not readable, falling back to hiding the whole body skin: " +
+                                   renderer.name);
             _entries.Add(new Entry
             {
                 Renderer = renderer,

@@ -120,34 +120,45 @@ namespace Crc3d3.Enhance
             }
         }
 
+        /// <summary>
+        /// 键位的界面显示名。只影响显示：配置里存的仍是 <see cref="KeyName"/> 那套稳定值，
+        /// 否则切换语言会把用户的改键写坏。
+        /// </summary>
         internal static string DisplayKey(KeyCode key)
+        {
+            string textKey = DisplayKeyKey(key);
+            if (textKey != null) return S.T(textKey);
+
+            string name = key.ToString();
+            if (name.StartsWith("Alpha")) return name.Substring(5);
+            if (name.StartsWith("Keypad")) return S.T("key.keypad", name.Substring(6));
+            return name;
+        }
+
+        private static string DisplayKeyKey(KeyCode key)
         {
             switch (key)
             {
-                case KeyCode.None: return "未绑定";
-                case KeyCode.Mouse0: return "鼠标左键";
-                case KeyCode.Mouse1: return "鼠标右键";
-                case KeyCode.Mouse2: return "鼠标中键";
-                case KeyCode.Space: return "空格";
-                case KeyCode.Return: return "回车";
-                case KeyCode.Escape: return "Esc";
-                case KeyCode.LeftControl: return "左Ctrl";
-                case KeyCode.RightControl: return "右Ctrl";
-                case KeyCode.LeftShift: return "左Shift";
-                case KeyCode.RightShift: return "右Shift";
-                case KeyCode.LeftAlt: return "左Alt";
-                case KeyCode.RightAlt: return "右Alt";
-                case KeyCode.Backspace: return "退格";
-                case KeyCode.Tab: return "Tab";
-                case KeyCode.UpArrow: return "方向键上";
-                case KeyCode.DownArrow: return "方向键下";
-                case KeyCode.LeftArrow: return "方向键左";
-                case KeyCode.RightArrow: return "方向键右";
-                default:
-                    string n = key.ToString();
-                    if (n.StartsWith("Alpha")) return n.Substring(5);
-                    if (n.StartsWith("Keypad")) return "小键盘" + n.Substring(6);
-                    return n;
+                case KeyCode.None: return "key.none";
+                case KeyCode.Mouse0: return "key.mouse0";
+                case KeyCode.Mouse1: return "key.mouse1";
+                case KeyCode.Mouse2: return "key.mouse2";
+                case KeyCode.Space: return "key.space";
+                case KeyCode.Return: return "key.return";
+                case KeyCode.Escape: return "key.escape";
+                case KeyCode.LeftControl: return "key.leftControl";
+                case KeyCode.RightControl: return "key.rightControl";
+                case KeyCode.LeftShift: return "key.leftShift";
+                case KeyCode.RightShift: return "key.rightShift";
+                case KeyCode.LeftAlt: return "key.leftAlt";
+                case KeyCode.RightAlt: return "key.rightAlt";
+                case KeyCode.Backspace: return "key.backspace";
+                case KeyCode.Tab: return "key.tab";
+                case KeyCode.UpArrow: return "key.up";
+                case KeyCode.DownArrow: return "key.down";
+                case KeyCode.LeftArrow: return "key.left";
+                case KeyCode.RightArrow: return "key.right";
+                default: return null;
             }
         }
     }

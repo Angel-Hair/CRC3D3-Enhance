@@ -18,6 +18,7 @@ namespace Crc3d3.Enhance
         internal readonly ConfigFile Source;
 
         internal readonly ConfigEntry<bool> Enabled;
+        internal readonly ConfigEntry<string> Language;
         internal readonly ConfigEntry<string> MenuKey;
         internal readonly ConfigEntry<float> UiScale;
         internal readonly ConfigEntry<float> FontScale;
@@ -84,74 +85,84 @@ namespace Crc3d3.Enhance
             Source = file;
             bool freshConfig = IsFreshConfig();
 
+            // 语言必须是第一项：下面所有配置项的说明文字都要按语言生成。
+            // 它自己的说明固定中英双语 + 取值提示，否则用户看不懂怎么改回来。
+            string languageHelp =
+                S.Format("cfg.general.language", null, Lang.En) + " / " +
+                S.Format("cfg.general.language", null, Lang.ZhCn) + "\nAuto | zh-CN | en";
+            Language = file.Bind("General", "Language", Langs.Auto,
+                new ConfigDescription(languageHelp, null,
+                    new AcceptableValueList<string>(Langs.ConfigValues)));
+            ApplyLanguage(Language.Value, false);
+
             Enabled = file.Bind("General", "Enabled", true,
-                new ConfigDescription("MOD 总开关。关闭后不再接管相机，但菜单仍可打开。"));
+                new ConfigDescription(T("cfg.general.enabled")));
             MenuKey = file.Bind("General", "MenuKey", "F12",
-                new ConfigDescription("设置菜单开关，例如 F12、Ctrl+F11、Mouse3。"));
+                new ConfigDescription(T("cfg.general.menuKey")));
             UiScale = file.Bind("General", "UiScale", 1.25f,
-                new ConfigDescription("IMGUI 界面缩放。", new AcceptableValueRange<float>(0.8f, 1.5f)));
+                new ConfigDescription(T("cfg.general.uiScale"), new AcceptableValueRange<float>(0.8f, 1.5f)));
             FontScale = file.Bind("General", "FontScale", 1.25f,
-                new ConfigDescription("IMGUI 字体缩放。", new AcceptableValueRange<float>(0.8f, 1.5f)));
+                new ConfigDescription(T("cfg.general.fontScale"), new AcceptableValueRange<float>(0.8f, 1.5f)));
             ScaleMigration = file.Bind("General", "ScaleMigration", 0,
-                new ConfigDescription("内部缩放迁移标记，不需要手动修改。"));
+                new ConfigDescription(T("cfg.general.scaleMigration")));
             ConfigRevision = file.Bind("General", "ConfigRevision", 0,
-                new ConfigDescription("内部配置迁移标记，不需要手动修改。"));
+                new ConfigDescription(T("cfg.general.configRevision")));
 
             UnlockFps = file.Bind("System", "UnlockFps", false,
-                new ConfigDescription("关闭垂直同步并解锁帧率。"));
+                new ConfigDescription(T("cfg.system.unlockFps")));
             MaxFps = file.Bind("System", "MaxFps", 0,
-                new ConfigDescription("最大帧率；0 表示不限制。", new AcceptableValueRange<int>(0, 360)));
+                new ConfigDescription(T("cfg.system.maxFps"), new AcceptableValueRange<int>(0, 360)));
             ShowFps = file.Bind("System", "ShowFps", true,
-                new ConfigDescription("在菜单状态栏显示当前 FPS。"));
+                new ConfigDescription(T("cfg.system.showFps")));
 
             FirstPersonEnabled = file.Bind("FirstPerson", "Enabled", true,
-                new ConfigDescription("第一人称总开关。"));
+                new ConfigDescription(T("cfg.fp.enabled")));
             ToggleKey = file.Bind("FirstPerson", "ToggleKey", "V",
-                new ConfigDescription("城市/夜战第一人称切换键。"));
+                new ConfigDescription(T("cfg.fp.toggleKey")));
             FreeLookKey = file.Bind("FirstPerson", "FreeLookKey", "B",
-                new ConfigDescription("按下切换自由视角的键（城市与夜战通用）。"));
+                new ConfigDescription(T("cfg.fp.freeLookKey")));
             FullFreeLook = file.Bind("FirstPerson", "FullFreeLook", false,
-                new ConfigDescription("完全自由转向：取消镜头相对身体的左右角度限制（俯仰仍限制 ±85°）。"));
+                new ConfigDescription(T("cfg.fp.fullFreeLook")));
             YawLimit = file.Bind("FirstPerson", "YawLimit", 105f,
-                new ConfigDescription("镜头相对身体的最大左右角度；自由视角下超出即被夹住，移动时不受限。", new AcceptableValueRange<float>(0f, 180f)));
+                new ConfigDescription(T("cfg.fp.yawLimit"), new AcceptableValueRange<float>(0f, 180f)));
             PitchUpLimit = file.Bind("FirstPerson", "PitchUpLimit", 60f,
-                new ConfigDescription("自由视角时向上最大角度。", new AcceptableValueRange<float>(0f, 85f)));
+                new ConfigDescription(T("cfg.fp.pitchUpLimit"), new AcceptableValueRange<float>(0f, 85f)));
             PitchDownLimit = file.Bind("FirstPerson", "PitchDownLimit", 60f,
-                new ConfigDescription("自由视角时向下最大角度。", new AcceptableValueRange<float>(0f, 85f)));
+                new ConfigDescription(T("cfg.fp.pitchDownLimit"), new AcceptableValueRange<float>(0f, 85f)));
             TurnSpeed = file.Bind("FirstPerson", "TurnSpeed", 360f,
-                new ConfigDescription("自由视角下 A/D 的转身速度（度/秒）。", new AcceptableValueRange<float>(60f, 900f)));
+                new ConfigDescription(T("cfg.fp.turnSpeed"), new AcceptableValueRange<float>(60f, 900f)));
             BackwardSpeedScale = file.Bind("FirstPerson", "BackwardSpeedScale", 0.8f,
-                new ConfigDescription("自由视角下 S 后退的速度倍率。", new AcceptableValueRange<float>(0.1f, 1f)));
+                new ConfigDescription(T("cfg.fp.backwardSpeedScale"), new AcceptableValueRange<float>(0.1f, 1f)));
             Recenter = file.Bind("FirstPerson", "Recenter", false,
-                new ConfigDescription("自由视角或夜战中，停止转动视角一段时间后让镜头缓慢回中。"));
+                new ConfigDescription(T("cfg.fp.recenter")));
             RecenterDelay = file.Bind("FirstPerson", "RecenterDelay", 1.5f,
-                new ConfigDescription("回中前等待秒数（从最后一次视角输入算起）。", new AcceptableValueRange<float>(0f, 5f)));
+                new ConfigDescription(T("cfg.fp.recenterDelay"), new AcceptableValueRange<float>(0f, 5f)));
             RecenterSpeed = file.Bind("FirstPerson", "RecenterSpeed", 180f,
-                new ConfigDescription("回中速度（度/秒）。", new AcceptableValueRange<float>(10f, 720f)));
+                new ConfigDescription(T("cfg.fp.recenterSpeed"), new AcceptableValueRange<float>(10f, 720f)));
             RecenterPitch = file.Bind("FirstPerson", "RecenterPitch", true,
-                new ConfigDescription("回中时是否同时把俯仰拉回水平。"));
+                new ConfigDescription(T("cfg.fp.recenterPitch")));
             OffsetX = file.Bind("FirstPerson", "OffsetX", 0f,
-                new ConfigDescription("镜头左右偏移（米，正数向右）。", new AcceptableValueRange<float>(-1f, 1f)));
+                new ConfigDescription(T("cfg.fp.offsetX"), new AcceptableValueRange<float>(-1f, 1f)));
             OffsetY = file.Bind("FirstPerson", "OffsetY", 0f,
-                new ConfigDescription("镜头上下偏移（米，正数向上）。", new AcceptableValueRange<float>(-1f, 1f)));
+                new ConfigDescription(T("cfg.fp.offsetY"), new AcceptableValueRange<float>(-1f, 1f)));
             OffsetZ = file.Bind("FirstPerson", "OffsetZ", 0f,
-                new ConfigDescription("镜头前后偏移（米，正数向前）。", new AcceptableValueRange<float>(-1f, 1f)));
+                new ConfigDescription(T("cfg.fp.offsetZ"), new AcceptableValueRange<float>(-1f, 1f)));
             HideMode = file.Bind("FirstPerson", "HideMode", 0,
-                new ConfigDescription("隐藏模式：0=隐藏头部并裁身体皮肤，1=隐藏整个角色，2=不隐藏。", new AcceptableValueRange<int>(0, 2)));
+                new ConfigDescription(T("cfg.fp.hideMode"), new AcceptableValueRange<int>(0, 2)));
             BodySkinHidePercent = file.Bind("FirstPerson", "BodySkinHidePercent", 50f,
-                new ConfigDescription("身体皮肤裁剪高度：0%=裁到胸口，50%=裁到颈部，100%=不裁。", new AcceptableValueRange<float>(0f, 100f)));
+                new ConfigDescription(T("cfg.fp.bodySkinHidePercent"), new AcceptableValueRange<float>(0f, 100f)));
             Fov = file.Bind("FirstPerson", "Fov", 0f,
-                new ConfigDescription("第一人称视野角；0 表示沿用游戏镜头。", new AcceptableValueRange<float>(0f, 120f)));
+                new ConfigDescription(T("cfg.fp.fov"), new AcceptableValueRange<float>(0f, 120f)));
             Sensitivity = file.Bind("FirstPerson", "Sensitivity", 1f,
-                new ConfigDescription("鼠标灵敏度倍率，叠加在游戏相机灵敏度上。", new AcceptableValueRange<float>(0.1f, 5f)));
+                new ConfigDescription(T("cfg.fp.sensitivity"), new AcceptableValueRange<float>(0.1f, 5f)));
             NearClip = file.Bind("FirstPerson", "NearClip", 0.05f,
-                new ConfigDescription("第一人称近裁剪面；会临时关闭游戏的动态近裁剪。", new AcceptableValueRange<float>(0.01f, 0.2f)));
+                new ConfigDescription(T("cfg.fp.nearClip"), new AcceptableValueRange<float>(0.01f, 0.2f)));
             RomanceAutoEnter = file.Bind("FirstPerson", "RomanceAutoEnter", true,
-                new ConfigDescription("进入夜战主阶段时自动切到第一人称（男主可见时）。"));
+                new ConfigDescription(T("cfg.fp.romanceAutoEnter")));
             RomanceFreeLook = file.Bind("FirstPerson", "RomanceFreeLook", true,
-                new ConfigDescription("夜战中允许切换自由视角；关闭则只做固定眼位视角。"));
+                new ConfigDescription(T("cfg.fp.romanceFreeLook")));
             Debug = file.Bind("General", "Debug", false,
-                new ConfigDescription("输出详细状态日志。"));
+                new ConfigDescription(T("cfg.general.debug")));
 
             if (ScaleMigration.Value < 1)
             {
@@ -164,7 +175,43 @@ namespace Crc3d3.Enhance
             if (freshConfig) ImportLegacyConfig();
 
             Migrate();
+
+            Plugin.Log?.LogInfo("[I18N] language=" + Langs.Code(S.Current) + " (" + S.Source + ")");
         }
+
+        // ------------------------------------------------------------------ 语言
+
+        /// <summary>把配置里的语言取值应用到文案层。返回解析后的语言。</summary>
+        internal Lang ApplyLanguage(string value, bool save)
+        {
+            Lang lang = Langs.Resolve(value, out string source);
+            S.SetLang(lang, source);
+            if (save) SaveIfNeeded();
+            return lang;
+        }
+
+        /// <summary>菜单里切换语言：写回配置并立即生效。</summary>
+        internal void SetLanguage(string value)
+        {
+            if (Language != null && value != null) Language.Value = value;
+            ApplyLanguage(Language?.Value, true);
+        }
+
+        /// <summary>当前配置取值（Auto / zh-CN / en）。</summary>
+        internal string LanguageValue => Language?.Value ?? Langs.Auto;
+
+        /// <summary>菜单里显示的语言名：Auto 后面附上实际判定结果。</summary>
+        internal string LanguageDisplay
+        {
+            get
+            {
+                if (!string.Equals(LanguageValue, Langs.Auto, StringComparison.OrdinalIgnoreCase))
+                    return Langs.DisplayName(S.Current);
+                return S.T("lang.autoWith", S.CurrentName);
+            }
+        }
+
+        private static string T(string key) => S.T(key);
 
         /// <summary>
         /// 一次性迁移。只改仍是旧默认值的项，用户自己改过的配置不动。
@@ -227,11 +274,11 @@ namespace Crc3d3.Enhance
 
                 if (imported == 0) return;
                 Source.Save();
-                Plugin.Log?.LogInfo("已从旧配置 " + LegacyGuid + ".cfg 导入 " + imported + " 项设置。");
+                Plugin.Log?.LogInfo("[Config] imported " + imported + " setting(s) from legacy " + LegacyGuid + ".cfg");
             }
             catch (Exception exception)
             {
-                Plugin.Log?.LogWarning("旧配置导入失败：" + exception.Message);
+                Plugin.Log?.LogWarning("[Config] legacy import failed: " + exception.Message);
             }
         }
 

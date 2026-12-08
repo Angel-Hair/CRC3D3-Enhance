@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// i18n-ignore-file
+// 本文件里的中文字面量是系统字体族名（微软雅黑 / 思源黑体），属于资源标识而不是界面文案，
+// 不参与翻译。校验脚本见 tools/i18n_check.py。
+
 namespace Crc3d3.Enhance
 {
     /// <summary>

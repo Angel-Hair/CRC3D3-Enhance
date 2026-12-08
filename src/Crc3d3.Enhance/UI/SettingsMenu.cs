@@ -8,18 +8,25 @@ namespace Crc3d3.Enhance
     internal sealed class HotkeyBinding
     {
         internal readonly string Id;
-        internal readonly string Label;
-        internal readonly string Description;
         internal readonly ConfigEntry<string> Entry;
         internal readonly Hotkey Default;
 
+        private readonly string _labelKey;
+        private readonly string _descriptionKey;
+
         internal Hotkey Value => Hotkey.Parse(Entry.Value, Default);
 
-        internal HotkeyBinding(string id, string label, string description, ConfigEntry<string> entry, Hotkey fallback)
+        /// <summary>界面显示名。存 key 而不是成品文本，切换语言后能立刻跟着变。</summary>
+        internal string Label => S.T(_labelKey);
+
+        internal string DescriptionText => S.T(_descriptionKey);
+
+        internal HotkeyBinding(string id, string labelKey, string descriptionKey, ConfigEntry<string> entry,
+            Hotkey fallback)
         {
             Id = id;
-            Label = label;
-            Description = description;
+            _labelKey = labelKey;
+            _descriptionKey = descriptionKey;
             Entry = entry;
             Default = fallback;
         }
@@ -82,9 +89,11 @@ namespace Crc3d3.Enhance
             _pages.Add(new HotkeyPage());
             _pages.Add(new FirstPersonPage());
 
-            RegisterHotkey("menu", "设置菜单", "打开/关闭本菜单", config.MenuKey, new Hotkey(KeyCode.F12));
-            RegisterHotkey("firstperson", "第一人称切换", "城市/夜战第一人称开关", config.ToggleKey, new Hotkey(KeyCode.V));
-            RegisterHotkey("freelook", "自由视角切换", "按下切换自由视角；城市与夜战通用", config.FreeLookKey, new Hotkey(KeyCode.B));
+            RegisterHotkey("menu", "hk.menu.label", "hk.menu.desc", config.MenuKey, new Hotkey(KeyCode.F12));
+            RegisterHotkey("firstperson", "hk.firstPerson.label", "hk.firstPerson.desc", config.ToggleKey,
+                new Hotkey(KeyCode.V));
+            RegisterHotkey("freelook", "hk.freeLook.label", "hk.freeLook.desc", config.FreeLookKey,
+                new Hotkey(KeyCode.B));
         }
 
         private void RegisterHotkey(string id, string label, string description, ConfigEntry<string> entry,
@@ -232,7 +241,7 @@ namespace Crc3d3.Enhance
         {
             _capture = binding;
             _captureFrame = Time.frameCount;
-            SetStatus("请按下新的按键；Esc 取消。");
+            SetStatus(S.T("menu.status.capture.request"));
         }
 
         internal string FindConflict(HotkeyBinding binding, Hotkey candidate)
@@ -242,11 +251,11 @@ namespace Crc3d3.Enhance
             {
                 if (other == binding) continue;
                 if (other.Value.Key == candidate.Key)
-                    return "与“" + other.Label + "”使用同一个主键。";
+                    return S.T("menu.status.capture.conflictBinding", other.Label);
             }
             string gameAction = GameKeyAction(candidate.Key);
             if (gameAction != null)
-                return "与游戏原生按键冲突：" + gameAction + "。";
+                return S.T("menu.status.capture.conflictGame", gameAction);
             return null;
         }
 
@@ -256,14 +265,14 @@ namespace Crc3d3.Enhance
         /// </summary>
         private static string GameKeyAction(KeyCode key)
         {
-            if (key == KeyCode.F1) return "光标锁定切换";
+            if (key == KeyCode.F1) return S.T("game.action.cursorLock");
             try
             {
                 foreach (KeyValuePair<CRC.VirtualKeyCode, KeyCode> pair in CRC.InputManager.KeyCodeTable)
                 {
                     if (pair.Value != key) continue;
                     string action;
-                    if (GameActions.TryGetValue(pair.Key, out action)) return action;
+                    if (GameActions.TryGetValue(pair.Key, out action)) return S.T(action);
                 }
             }
             catch { }
@@ -273,15 +282,15 @@ namespace Crc3d3.Enhance
         private static readonly Dictionary<CRC.VirtualKeyCode, string> GameActions =
             new Dictionary<CRC.VirtualKeyCode, string>
             {
-                { CRC.VirtualKeyCode.Interact, "交互" },
-                { CRC.VirtualKeyCode.Cancel, "取消" },
-                { CRC.VirtualKeyCode.OpenMenu, "打开菜单" },
-                { CRC.VirtualKeyCode.OpenMapUI, "地图" },
-                { CRC.VirtualKeyCode.ToggleWalkTogetherType, "随行切换" },
-                { CRC.VirtualKeyCode.CallChangeHoldingScript, "牵手动作" },
-                { CRC.VirtualKeyCode.OpenStatusUI, "状态" },
-                { CRC.VirtualKeyCode.OpenToDoListUI, "待办" },
-                { CRC.VirtualKeyCode.AdvanceTimeSection, "推进时间" }
+                { CRC.VirtualKeyCode.Interact, "game.action.interact" },
+                { CRC.VirtualKeyCode.Cancel, "game.action.cancel" },
+                { CRC.VirtualKeyCode.OpenMenu, "game.action.openMenu" },
+                { CRC.VirtualKeyCode.OpenMapUI, "game.action.openMap" },
+                { CRC.VirtualKeyCode.ToggleWalkTogetherType, "game.action.toggleWalkTogether" },
+                { CRC.VirtualKeyCode.CallChangeHoldingScript, "game.action.callChangeHolding" },
+                { CRC.VirtualKeyCode.OpenStatusUI, "game.action.openStatus" },
+                { CRC.VirtualKeyCode.OpenToDoListUI, "game.action.openTodo" },
+                { CRC.VirtualKeyCode.AdvanceTimeSection, "game.action.advanceTime" }
             };
 
         private bool HandleCapture()
@@ -295,7 +304,7 @@ namespace Crc3d3.Enhance
                 if (key == KeyCode.Escape)
                 {
                     _capture = null;
-                    SetStatus("已取消改键。");
+                    SetStatus(S.T("menu.status.capture.canceled"));
                     current.Use();
                     return true;
                 }
@@ -321,12 +330,12 @@ namespace Crc3d3.Enhance
             string conflict = FindConflict(binding, hotkey);
             if (conflict != null)
             {
-                SetStatus("未保存：" + conflict + " 请换一个键，或先在游戏里改掉原生键。", true);
+                SetStatus(S.T("menu.status.capture.rejected", conflict), true);
                 return;
             }
             binding.Set(hotkey);
             ConfigTouched();
-            SetStatus("已设置为 " + hotkey.DisplayName() + "。");
+            SetStatus(S.T("menu.status.capture.applied", hotkey.DisplayName()));
         }
 
         private static bool IsModifierOnly(KeyCode key)
@@ -417,7 +426,7 @@ namespace Crc3d3.Enhance
         private void DrawHeader(float width, float headerHeight)
         {
             ModStyle style = _style;
-            GUI.Label(new Rect(style.Unit(18f), 1f, width * 0.6f, headerHeight), PluginInfo.Name, style.Title);
+            GUI.Label(new Rect(style.Unit(18f), 1f, width * 0.6f, headerHeight), S.T("app.name"), style.Title);
 
             if (_config.ShowFps.Value)
             {
@@ -484,7 +493,7 @@ namespace Crc3d3.Enhance
                 }
                 catch (Exception exception)
                 {
-                    builder.Error("页面绘制失败：" + exception.Message);
+                    builder.Error(S.T("menu.pageError", exception.Message));
                     Plugin.Log?.LogError(exception);
                 }
             }
@@ -503,14 +512,14 @@ namespace Crc3d3.Enhance
             if (string.IsNullOrEmpty(status))
             {
                 status = _config.ShowFps.Value
-                    ? "FPS " + FpsMeter.Value + "   ·   菜单已打开"
-                    : "菜单已打开";
+                    ? S.T("menu.footer.fps", FpsMeter.Value)
+                    : S.T("menu.footer.open");
             }
             float textWidth = width - contentX * 2f;
             GUI.Label(new Rect(contentX, top, textWidth, footerHeight), status,
                 _statusError ? style.Error : style.Status);
             GUI.Label(new Rect(width - contentX - style.Unit(240f), top, style.Unit(240f), footerHeight),
-                "F12 关闭菜单 · Esc 退出", style.StatusRight);
+                S.T("menu.footer.hint", _config.MenuHotkey.DisplayName()), style.StatusRight);
         }
 
         private void DrawCaptureOverlay(float width, float height)
@@ -523,10 +532,9 @@ namespace Crc3d3.Enhance
             Rect box = new Rect((width - boxWidth) * 0.5f, (height - boxHeight) * 0.5f, boxWidth, boxHeight);
             ModStyle.DrawPanel(style.Card, box);
             GUI.Label(new Rect(box.x + style.Unit(18f), box.y + style.Unit(16f), boxWidth - style.Unit(36f),
-                style.Unit(26f)), "改键：" + _capture.Label, style.PageTitle);
+                style.Unit(26f)), S.T("menu.capture.title", _capture.Label), style.PageTitle);
             GUI.Label(new Rect(box.x + style.Unit(18f), box.y + style.Unit(52f), boxWidth - style.Unit(36f),
-                style.Unit(56f)), "按下新的按键，Esc 取消。支持鼠标左/右/中键，可与 Ctrl/Alt/Shift 组合。",
-                style.Hint);
+                style.Unit(56f)), S.T("menu.capture.hint"), style.Hint);
         }
 
         /// <summary>
