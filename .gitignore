@@ -1,7 +1,12 @@
 .tmp/
 **/bin/
 **/obj/
-dist/
+# dist 里的 DLL 与 build-info.json 要入库：CI 没有游戏程序集，编不出 DLL。
+# 只忽略打包产物。
+dist/*.zip
+build/gen/
+/*.zip
+/SHA256SUMS.txt
 .vs/
 *.user
 *.suo
