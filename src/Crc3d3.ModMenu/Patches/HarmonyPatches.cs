@@ -24,7 +24,6 @@ namespace Crc3d3.ModMenu
             PatchSafe(typeof(PlayerMoveController), "SetDirection", prefix: nameof(SetDirectionPrefix));
             PatchSafe(typeof(PlayerMoveController), "Update", postfix: nameof(PlayerUpdatePostfix));
             PatchSafe(typeof(PlayerInput), "ProcessAutoMove", prefix: nameof(NoAutoMovePrefix), parameters: new[] { typeof(bool), typeof(bool) });
-            PatchSafe(typeof(AdvSystem.MessageManager), "ProcessInput", prefix: nameof(MessageInputPrefix));
             PatchSafe(typeof(ApplicationConfigManager.System), "Apply", postfix: nameof(GameConfigAppliedPostfix));
             log.LogInfo("Harmony patches installed.");
         }
@@ -100,12 +99,6 @@ namespace Crc3d3.ModMenu
 
         private static bool NoAutoMovePrefix() => !FirstPersonController.IsActive;
 
-        private static bool MessageInputPrefix()
-        {
-            try { return !FirstPersonController.SuppressAdvanceClick; }
-            catch { return true; }
-        }
-
         private static void GameConfigAppliedPostfix()
         {
             try { FpsUnlocker.ReapplyFromGame(); }
@@ -119,4 +112,3 @@ namespace Crc3d3.ModMenu
         }
     }
 }
-

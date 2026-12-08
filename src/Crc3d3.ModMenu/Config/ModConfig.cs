@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -5,6 +6,9 @@ namespace Crc3d3.ModMenu
 {
     internal sealed class ModConfig
     {
+        /// <summary>当前配置结构版本，用于一次性迁移。改结构时 +1。</summary>
+        private const int CurrentRevision = 1;
+
         internal readonly ConfigFile File;
 
         internal readonly ConfigEntry<bool> Enabled;
@@ -12,6 +16,7 @@ namespace Crc3d3.ModMenu
         internal readonly ConfigEntry<float> UiScale;
         internal readonly ConfigEntry<float> FontScale;
         internal readonly ConfigEntry<int> ScaleMigration;
+        internal readonly ConfigEntry<int> ConfigRevision;
 
         internal readonly ConfigEntry<bool> UnlockFps;
         internal readonly ConfigEntry<int> MaxFps;
@@ -24,9 +29,12 @@ namespace Crc3d3.ModMenu
         internal readonly ConfigEntry<float> YawLimit;
         internal readonly ConfigEntry<float> PitchUpLimit;
         internal readonly ConfigEntry<float> PitchDownLimit;
+        internal readonly ConfigEntry<float> TurnSpeed;
+        internal readonly ConfigEntry<float> BackwardSpeedScale;
         internal readonly ConfigEntry<bool> Recenter;
         internal readonly ConfigEntry<float> RecenterDelay;
         internal readonly ConfigEntry<float> RecenterSpeed;
+        internal readonly ConfigEntry<bool> RecenterPitch;
         internal readonly ConfigEntry<float> OffsetX;
         internal readonly ConfigEntry<float> OffsetY;
         internal readonly ConfigEntry<float> OffsetZ;
@@ -41,7 +49,7 @@ namespace Crc3d3.ModMenu
 
         internal Hotkey MenuHotkey => _menuHotkey.Get(MenuKey.Value, UnityEngine.KeyCode.F12);
         internal Hotkey ToggleHotkey => _toggleHotkey.Get(ToggleKey.Value, UnityEngine.KeyCode.V);
-        internal Hotkey FreeLookHotkey => _freeLookHotkey.Get(FreeLookKey.Value, UnityEngine.KeyCode.Mouse0);
+        internal Hotkey FreeLookHotkey => _freeLookHotkey.Get(FreeLookKey.Value, UnityEngine.KeyCode.B);
 
         private readonly HotkeyCache _menuHotkey = new HotkeyCache();
         private readonly HotkeyCache _toggleHotkey = new HotkeyCache();
@@ -79,6 +87,8 @@ namespace Crc3d3.ModMenu
                 new ConfigDescription("IMGUI 字体缩放。", new AcceptableValueRange<float>(0.8f, 1.5f)));
             ScaleMigration = file.Bind("General", "ScaleMigration", 0,
                 new ConfigDescription("内部缩放迁移标记，不需要手动修改。"));
+            ConfigRevision = file.Bind("General", "ConfigRevision", 0,
+                new ConfigDescription("内部配置迁移标记，不需要手动修改。"));
 
             UnlockFps = file.Bind("System", "UnlockFps", false,
                 new ConfigDescription("关闭垂直同步并解锁帧率。"));
@@ -91,22 +101,28 @@ namespace Crc3d3.ModMenu
                 new ConfigDescription("第一人称总开关。"));
             ToggleKey = file.Bind("FirstPerson", "ToggleKey", "V",
                 new ConfigDescription("城市/夜战第一人称切换键。"));
-            FreeLookKey = file.Bind("FirstPerson", "FreeLookKey", "Mouse0",
-                new ConfigDescription("按住自由转向的按键，默认鼠标左键。"));
+            FreeLookKey = file.Bind("FirstPerson", "FreeLookKey", "B",
+                new ConfigDescription("按下切换自由视角的键（城市与夜战通用）。"));
             FullFreeLook = file.Bind("FirstPerson", "FullFreeLook", false,
-                new ConfigDescription("完全自由转向：取消左右角度限制（俯仰仍限制 ±85°）。"));
+                new ConfigDescription("完全自由转向：取消镜头相对身体的左右角度限制（俯仰仍限制 ±85°）。"));
             YawLimit = file.Bind("FirstPerson", "YawLimit", 105f,
-                new ConfigDescription("自由转向和站定不动时，镜头相对身体的最大左右角度；移动时身体跟随镜头不受限。", new AcceptableValueRange<float>(0f, 180f)));
+                new ConfigDescription("镜头相对身体的最大左右角度；自由视角下超出即被夹住，移动时不受限。", new AcceptableValueRange<float>(0f, 180f)));
             PitchUpLimit = file.Bind("FirstPerson", "PitchUpLimit", 60f,
-                new ConfigDescription("自由转向时向上最大角度。", new AcceptableValueRange<float>(0f, 85f)));
+                new ConfigDescription("自由视角时向上最大角度。", new AcceptableValueRange<float>(0f, 85f)));
             PitchDownLimit = file.Bind("FirstPerson", "PitchDownLimit", 60f,
-                new ConfigDescription("自由转向时向下最大角度。", new AcceptableValueRange<float>(0f, 85f)));
+                new ConfigDescription("自由视角时向下最大角度。", new AcceptableValueRange<float>(0f, 85f)));
+            TurnSpeed = file.Bind("FirstPerson", "TurnSpeed", 360f,
+                new ConfigDescription("自由视角下 A/D 的转身速度（度/秒）。", new AcceptableValueRange<float>(60f, 900f)));
+            BackwardSpeedScale = file.Bind("FirstPerson", "BackwardSpeedScale", 0.8f,
+                new ConfigDescription("自由视角下 S 后退的速度倍率。", new AcceptableValueRange<float>(0.1f, 1f)));
             Recenter = file.Bind("FirstPerson", "Recenter", false,
-                new ConfigDescription("松开自由转向键后，等待一段时间让镜头缓慢回中。"));
+                new ConfigDescription("自由视角或夜战中，停止转动视角一段时间后让镜头缓慢回中。"));
             RecenterDelay = file.Bind("FirstPerson", "RecenterDelay", 1.5f,
-                new ConfigDescription("回中前等待秒数。", new AcceptableValueRange<float>(0f, 5f)));
+                new ConfigDescription("回中前等待秒数（从最后一次视角输入算起）。", new AcceptableValueRange<float>(0f, 5f)));
             RecenterSpeed = file.Bind("FirstPerson", "RecenterSpeed", 180f,
                 new ConfigDescription("回中速度（度/秒）。", new AcceptableValueRange<float>(10f, 720f)));
+            RecenterPitch = file.Bind("FirstPerson", "RecenterPitch", true,
+                new ConfigDescription("回中时是否同时把俯仰拉回水平。"));
             OffsetX = file.Bind("FirstPerson", "OffsetX", 0f,
                 new ConfigDescription("镜头左右偏移（米，正数向右）。", new AcceptableValueRange<float>(-1f, 1f)));
             OffsetY = file.Bind("FirstPerson", "OffsetY", 0f,
@@ -126,7 +142,7 @@ namespace Crc3d3.ModMenu
             RomanceAutoEnter = file.Bind("FirstPerson", "RomanceAutoEnter", true,
                 new ConfigDescription("进入夜战主阶段时自动切到第一人称（男主可见时）。"));
             RomanceFreeLook = file.Bind("FirstPerson", "RomanceFreeLook", true,
-                new ConfigDescription("夜战中允许按住自由转向键环视；关闭则只做固定眼位视角。"));
+                new ConfigDescription("夜战中允许切换自由视角；关闭则只做固定眼位视角。"));
             Debug = file.Bind("General", "Debug", false,
                 new ConfigDescription("输出详细状态日志。"));
 
@@ -137,6 +153,31 @@ namespace Crc3d3.ModMenu
                 ScaleMigration.Value = 1;
                 try { file.Save(); } catch { }
             }
+
+            Migrate();
+        }
+
+        /// <summary>
+        /// 一次性迁移。只改仍是旧默认值的项，用户自己改过的配置不动。
+        /// rev 1：自由视角键从鼠标左键改为 B（左键归还游戏，夜战推进对话不再被吞）。
+        /// </summary>
+        private void Migrate()
+        {
+            if (ConfigRevision.Value >= CurrentRevision) return;
+
+            if (IsLegacyFreeLookKey(FreeLookKey.Value)) FreeLookKey.Value = "B";
+
+            ConfigRevision.Value = CurrentRevision;
+            try { File.Save(); } catch { }
+        }
+
+        private static bool IsLegacyFreeLookKey(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            string text = value.Trim();
+            return string.Equals(text, "Mouse0", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "LeftMouse", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "LMB", StringComparison.OrdinalIgnoreCase);
         }
 
         internal void SaveIfNeeded()
@@ -145,7 +186,3 @@ namespace Crc3d3.ModMenu
         }
     }
 }
-
-
-
-

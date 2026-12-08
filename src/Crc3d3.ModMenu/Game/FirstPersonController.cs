@@ -20,7 +20,8 @@ namespace Crc3d3.ModMenu
         private readonly ModConfig _config;
         private readonly HeadVisibility _headVisibility = new HeadVisibility();
         private readonly BodySkinCut _bodySkinCut = new BodySkinCut();
-
+        private readonly ViewRig _rig = new ViewRig();
+        private readonly MoveAdapter _move;
 
         private Mode _mode;
         private bool _active;
@@ -37,21 +38,18 @@ namespace Crc3d3.ModMenu
         private Camera _lens;
         private UltimateOrbitCamera _orbit;
 
-        private float _yaw;
-        private float _pitch;
-        private float _lockedYaw;
-        private float _bodyYawTarget;
+        // 城市普通模式站定时冻结的身体朝向（只有这个模式需要它）
         private float _idleBodyYaw;
         private bool _wasMoving;
-        private bool _freeLook;
-        private float _freeLookLastHeld;
-        private bool _recenter;
-        private float _recenterTime;
+        private bool _recentering;
 
         private float _headToEyeY;
 
+        // 夜战不积分类似 yaw/pitch，只在头部局部坐标上叠加偏移
         private float _romanceYawOffset;
         private float _romancePitchOffset;
+        private bool _romanceFreeLook;
+        private float _romanceIdle;
 
         private float _savedFov;
         private bool _nearClipWasEnabled;
@@ -77,12 +75,18 @@ namespace Crc3d3.ModMenu
         internal FirstPersonController(ModConfig config)
         {
             _config = config;
+            _move = new MoveAdapter(config, _rig);
             Instance = this;
         }
 
         internal static bool IsActive => Instance != null && Instance._active;
+
         internal string CityDiagnostic { get; private set; } = "未检测";
+
         internal string RomanceDiagnostic { get; private set; } = "未检测";
+
+        internal bool FreeLookActive =>
+            _active && (_mode == Mode.City ? _rig.FreeLook : _romanceFreeLook);
 
         internal string StatusText
         {
@@ -93,9 +97,12 @@ namespace Crc3d3.ModMenu
                 if (_active)
                 {
                     string mode = _mode == Mode.City ? "城市" : "夜战";
-                    return mode + "已激活" + (_freeLook ? " · 自由转向" : _recenter ? " · 回中" : string.Empty);
+                    string look = FreeLookActive ? " · 自由视角" : string.Empty;
+                    string recenter = _recentering ? " · 回中" : string.Empty;
+                    return mode + "已激活" + look + recenter;
                 }
-                if (!string.IsNullOrEmpty(_lastStopReason)) return _lastStopReason + "（按 V 可重试）";
+                if (!string.IsNullOrEmpty(_lastStopReason)) return _lastStopReason + "（按 " +
+                    _config.ToggleHotkey.DisplayName() + " 可重试）";
                 return _status;
             }
         }
@@ -111,12 +118,8 @@ namespace Crc3d3.ModMenu
             FirstPersonController instance = Instance;
             if (instance == null || !instance._active || instance._mode != Mode.City) return;
             if (player == null || player.maid != instance._maid) return;
-            if (instance._freeLook || instance._recenter)
-                instance._maid.transform.rotation = Quaternion.Euler(0f, instance._lockedYaw, 0f);
-            else if (instance.IsMoving())
-                instance._maid.transform.rotation = Quaternion.Euler(0f, instance._yaw, 0f);
-            else
-                instance._maid.transform.rotation = Quaternion.Euler(0f, instance._idleBodyYaw, 0f);
+            if (player.IsHoldingFollow) return; // 被伴侣拉着走时朝向由游戏驱动
+            MoveAdapter.WriteBody(instance._maid, instance._rig.BodyYaw);
         }
 
         internal static bool ShouldSkipDirection(PlayerMoveController player)
@@ -133,15 +136,18 @@ namespace Crc3d3.ModMenu
             instance.ModifyMoveVectorInternal(controller, ref vector);
         }
 
-        internal static bool SuppressAdvanceClick
+        private void ModifyMoveVectorInternal(BaseMoveController controller, ref Vector3 vector)
         {
-            get
-            {
-                FirstPersonController instance = Instance;
-                return instance != null && instance._active && instance._mode == Mode.Romance &&
-                       instance._config.RomanceFreeLook.Value && instance._config.FreeLookHotkey.IsHeld() &&
-                       !ModMenu.IsOpen && !GameProbe.IsPointerOverUi() && Input.GetMouseButtonDown(0);
-            }
+            PlayerMoveController player = GameProbe.Player;
+            if (player == null || controller != player || player.playerInput == null) return;
+
+            Vector2 input = MoveAdapter.ReadInput(player);
+            if (input.sqrMagnitude < 0.0001f) return;
+            if (vector.sqrMagnitude < 0.000001f) return;
+
+            vector = _rig.FreeLook
+                ? _move.BodyRelativeVector(vector, input, _rig.BodyYaw)
+                : _move.CameraRelativeVector(vector, input, _rig.ViewYaw);
         }
 
         internal void BeforeOrbit(UltimateOrbitCamera camera)
@@ -174,6 +180,8 @@ namespace Crc3d3.ModMenu
             }
         }
 
+        // ------------------------------------------------------------------ 每帧推进
+
         internal void Tick(float deltaTime)
         {
             if (!GameProbe.IsReady) return;
@@ -198,8 +206,10 @@ namespace Crc3d3.ModMenu
                 return;
             }
 
-            bool toggleDown = !_menuOpen && _config.ToggleHotkey.IsDown();
-            bool cityOk = TryCity(toggleDown, out string cityReason);
+            bool sessionToggle = !_menuOpen && _config.ToggleHotkey.IsDown();
+            bool lookToggle = !_menuOpen && GameProbe.IsGameFocused && _config.FreeLookHotkey.IsDown();
+
+            bool cityOk = TryCity(sessionToggle, out string cityReason);
             bool romanceOk = TryRomance(out Maid romanceActor, out string romanceReason);
             CityDiagnostic = cityOk ? "可用" : cityReason;
             RomanceDiagnostic = romanceOk ? "可用" : romanceReason;
@@ -211,7 +221,13 @@ namespace Crc3d3.ModMenu
                 _romanceAutoSuppressed = false;
             }
 
-            if (toggleDown)
+            if (lookToggle && _active)
+            {
+                if (_mode == Mode.City) ToggleCityFreeLook();
+                else if (_mode == Mode.Romance) ToggleRomanceFreeLook();
+            }
+
+            if (sessionToggle)
             {
                 if (_active)
                 {
@@ -354,6 +370,8 @@ namespace Crc3d3.ModMenu
             }
         }
 
+        // ------------------------------------------------------------------ 会话生命周期
+
         private void StartCity()
         {
             try
@@ -377,15 +395,10 @@ namespace Crc3d3.ModMenu
                 _fieldRotation = _main.transform.rotation;
                 _hasFieldPose = true;
 
-                _yaw = Normalize(_maid.transform.eulerAngles.y);
-                _pitch = 0f;
-                _lockedYaw = _yaw;
-                _bodyYawTarget = _yaw;
-                _idleBodyYaw = _yaw;
+                _rig.Reset(_maid.transform.eulerAngles.y);
+                _idleBodyYaw = _rig.BodyYaw;
                 _wasMoving = false;
-                _freeLook = false;
-                _recenter = false;
-                _recenterTime = 0f;
+                _recentering = false;
 
                 _headToEyeY = _head != null
                     ? EyeHeightWorld() - (_head.position.y - _maid.transform.position.y)
@@ -437,9 +450,9 @@ namespace Crc3d3.ModMenu
                 _fieldRotation = _main.transform.rotation;
                 _hasFieldPose = true;
 
-                _freeLook = false;
-                _recenter = false;
-                _recenterTime = 0f;
+                _romanceFreeLook = false;
+                _romanceIdle = 0f;
+                _recentering = false;
                 _romanceYawOffset = 0f;
                 _romancePitchOffset = 0f;
 
@@ -471,6 +484,8 @@ namespace Crc3d3.ModMenu
             }
         }
 
+        // ------------------------------------------------------------------ 城市
+
         private void UpdateCity(float deltaTime)
         {
             if (_maid == null || _body == null) { StopInternal(true, true, "玩家对象丢失", false); return; }
@@ -480,192 +495,138 @@ namespace Crc3d3.ModMenu
                 return;
             }
 
+            PlayerMoveController player = GameProbe.Player;
             bool canLook = !_menuOpen && GameProbe.IsGameFocused && Cursor.lockState == CursorLockMode.Locked;
-            if (canLook)
+            if (canLook) ApplyCityLook();
+
+            if (_rig.FreeLook) UpdateCityFreeLook(deltaTime, canLook, player);
+            else UpdateCityNormal(player);
+
+            if (Time.unscaledTime >= _nextRefresh)
             {
-                float dx = InputUtility.NInput.GetAxis("Mouse X");
-                float dy = InputUtility.NInput.GetAxis("Mouse Y");
-                if (float.IsFinite(dx) && float.IsFinite(dy))
-                {
-                    float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) * _config.Sensitivity.Value;
-                    float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) * _config.Sensitivity.Value;
-                    _yaw = Normalize(_yaw + dx * sensX);
-                    _pitch = Mathf.Clamp(_pitch - dy * sensY, -85f, 85f);
-                }
+                _nextRefresh = Time.unscaledTime + 0.15f;
+                try { _headVisibility.Refresh(_maid); }
+                catch (Exception exception) { Plugin.Log?.LogWarning("城市头部隐藏刷新失败：" + exception.Message); }
+                RefreshBodySkinCut();
+            }
+        }
+
+        private void ApplyCityLook()
+        {
+            float dx = InputUtility.NInput.GetAxis("Mouse X");
+            float dy = InputUtility.NInput.GetAxis("Mouse Y");
+            if (!float.IsFinite(dx) || !float.IsFinite(dy)) return;
+            if (Mathf.Abs(dx) < 0.0001f && Mathf.Abs(dy) < 0.0001f) return;
+
+            float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) * _config.Sensitivity.Value;
+            float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) * _config.Sensitivity.Value;
+            _rig.AddLook(dx * sensX, -dy * sensY);
+        }
+
+        private void UpdateCityFreeLook(float deltaTime, bool canLook, PlayerMoveController player)
+        {
+            if (canLook && player != null && !player.IsHoldingFollow)
+            {
+                float turn = _move.TurnDelta(MoveAdapter.ReadInput(player), deltaTime);
+                if (Mathf.Abs(turn) > 0.0001f) _rig.AddTurn(turn);
             }
 
-            bool heldKey = !_menuOpen && _config.FreeLookHotkey.IsHeld();
-            if (heldKey) _freeLookLastHeld = Time.unscaledTime;
-            bool held = heldKey ||
-                        (_freeLook && Time.unscaledTime - _freeLookLastHeld < 0.25f);
-            if (held && !_freeLook)
-            {
-                _freeLook = true;
-                _recenter = false;
-                _recenterTime = 0f;
-                _freeLookLastHeld = Time.unscaledTime;
-                _lockedYaw = Normalize(_maid.transform.eulerAngles.y);
-                _idleBodyYaw = _lockedYaw;
-                _yaw = _lockedYaw;
-                _pitch = Mathf.Clamp(_pitch, -85f, 85f);
-            }
-            else if (!held && _freeLook)
-            {
-                _freeLook = false;
-                _recenter = _config.Recenter.Value;
-                _recenterTime = 0f;
-            }
+            if (!_config.FullFreeLook.Value) _rig.ClampOffset(_config.YawLimit.Value);
+            _rig.ClampPitch(_config.PitchUpLimit.Value, _config.PitchDownLimit.Value);
+            UpdateCityRecenter(deltaTime);
+        }
 
-            if (_freeLook)
+        private void UpdateCityNormal(PlayerMoveController player)
+        {
+            if (IsMoving(player))
             {
-                if (!_config.FullFreeLook.Value)
-                {
-                    float limit = Mathf.Clamp(_config.YawLimit.Value, 0f, 180f);
-                    float delta = Mathf.DeltaAngle(_lockedYaw, _yaw);
-                    if (Mathf.Abs(delta) > limit)
-                        _yaw = Normalize(_lockedYaw + Mathf.Sign(delta) * limit);
-                }
-                _pitch = Mathf.Clamp(_pitch, -Mathf.Clamp(_config.PitchUpLimit.Value, 0f, 85f),
-                    Mathf.Clamp(_config.PitchDownLimit.Value, 0f, 85f));
-            }
-
-            bool moving = IsMoving();
-            if (_recenter)
-            {
-                if (moving)
-                {
-                    _recenter = false;
-                }
-                else
-                {
-                    _recenterTime += deltaTime;
-                    if (_recenterTime >= _config.RecenterDelay.Value)
-                    {
-                        _yaw = Mathf.MoveTowardsAngle(_yaw, _lockedYaw,
-                            Mathf.Max(10f, _config.RecenterSpeed.Value) * deltaTime);
-                        _pitch = Mathf.MoveTowards(_pitch, 0f,
-                            Mathf.Max(10f, _config.RecenterSpeed.Value) * deltaTime);
-                        if (Mathf.Abs(Mathf.DeltaAngle(_yaw, _lockedYaw)) < 0.5f && Mathf.Abs(_pitch) < 0.5f)
-                        {
-                            _yaw = _lockedYaw;
-                            _pitch = 0f;
-                            _recenter = false;
-                            _idleBodyYaw = _lockedYaw;
-                            _wasMoving = false;
-                        }
-                    }
-                }
-            }
-
-            if (_freeLook || _recenter)
-            {
-                _bodyYawTarget = _lockedYaw;
-                _idleBodyYaw = _lockedYaw;
-                _wasMoving = false;
-            }
-            else if (moving)
-            {
-                _bodyYawTarget = _yaw;
+                _rig.FollowView();
                 _wasMoving = true;
             }
             else
             {
                 if (_wasMoving)
                 {
-                    _idleBodyYaw = Normalize(_maid.transform.eulerAngles.y);
+                    _idleBodyYaw = ViewRig.Normalize(_maid.transform.eulerAngles.y);
                     _wasMoving = false;
                 }
-                _bodyYawTarget = _idleBodyYaw;
-                // 站定时身体冻结在 _idleBodyYaw，镜头相对身体的左右偏转才需要限位。
-                if (!_config.FullFreeLook.Value)
-                {
-                    float limit = Mathf.Clamp(_config.YawLimit.Value, 0f, 180f);
-                    float delta = Mathf.DeltaAngle(_idleBodyYaw, _yaw);
-                    if (Mathf.Abs(delta) > limit)
-                        _yaw = Normalize(_idleBodyYaw + Mathf.Sign(delta) * limit);
-                }
+                _rig.SetBody(_idleBodyYaw);
+                // 站定时身体冻结，镜头相对身体的左右偏转才需要限位。
+                if (!_config.FullFreeLook.Value) _rig.ClampOffset(_config.YawLimit.Value);
             }
-            if (_freeLook || _recenter)
-                _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
-            if (Time.unscaledTime >= _nextRefresh)
-            {
-                _nextRefresh = Time.unscaledTime + 0.15f;
-                try { _headVisibility.Refresh(_maid); }
-                catch (Exception exception) { Plugin.Log?.LogWarning("夜战头部隐藏刷新失败：" + exception.Message); }
-                RefreshBodySkinCut();
-            }
+            _rig.ClampPitch(85f, 85f);
+            _recentering = false;
+            _rig.ResetIdle();
         }
+
+        private void UpdateCityRecenter(float deltaTime)
+        {
+            _rig.TickIdle(deltaTime);
+            if (!_config.Recenter.Value || _menuOpen)
+            {
+                _recentering = false;
+                return;
+            }
+
+            bool wanted = _rig.IdleTime >= Mathf.Max(0f, _config.RecenterDelay.Value) &&
+                          (Mathf.Abs(_rig.Offset) > 0.5f ||
+                           (_config.RecenterPitch.Value && Mathf.Abs(_rig.ViewPitch) > 0.5f));
+            if (!wanted)
+            {
+                _recentering = false;
+                return;
+            }
+
+            _recentering = _rig.StepRecenter(deltaTime, _config.RecenterSpeed.Value, _config.RecenterPitch.Value);
+        }
+
+        // ------------------------------------------------------------------ 夜战
 
         private void UpdateRomance(float deltaTime)
         {
             if (_maid == null || _body == null || _head == null) { SuspendRomance("夜战男主对象丢失"); return; }
 
-            bool canFree = _config.RomanceFreeLook.Value && !_menuOpen;
-            bool held = canFree && _config.FreeLookHotkey.IsHeld();
-            if (held && !_freeLook && GameProbe.IsPointerOverUi()) held = false;
-            if (held && !_freeLook)
+            if (!_config.RomanceFreeLook.Value && _romanceFreeLook)
             {
-                _freeLook = true;
-                _recenter = false;
-                _recenterTime = 0f;
-                _romanceYawOffset = 0f;
-                _romancePitchOffset = 0f;
-                if (Cursor.lockState != CursorLockMode.Locked)
-                {
-                    _savedLock = Cursor.lockState;
-                    _savedVisible = Cursor.visible;
-                    Cursor.lockState = CursorLockMode.Locked;
-                    Cursor.visible = false;
-                    _ownsCursor = true;
-                }
-            }
-            else if (!held && _freeLook)
-            {
-                _freeLook = false;
-                _recenter = _config.Recenter.Value;
-                _recenterTime = 0f;
-                if (_ownsCursor)
-                {
-                    Cursor.lockState = _savedLock;
-                    Cursor.visible = _savedVisible;
-                    _ownsCursor = false;
-                }
+                SetRomanceFreeLook(false, !_menuOpen);
             }
 
-            if (_freeLook && Cursor.lockState == CursorLockMode.Locked && GameProbe.IsGameFocused)
+            if (_romanceFreeLook)
             {
-                float dx = InputUtility.NInput.GetAxis("Mouse X");
-                float dy = InputUtility.NInput.GetAxis("Mouse Y");
-                if (float.IsFinite(dx) && float.IsFinite(dy))
+                bool looking = false;
+                if (!_menuOpen && Cursor.lockState == CursorLockMode.Locked && GameProbe.IsGameFocused)
                 {
-                    float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) * _config.Sensitivity.Value;
-                    float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) * _config.Sensitivity.Value;
-                    _romanceYawOffset += dx * sensX;
-                    _romancePitchOffset -= dy * sensY;
+                    float dx = InputUtility.NInput.GetAxis("Mouse X");
+                    float dy = InputUtility.NInput.GetAxis("Mouse Y");
+                    if (float.IsFinite(dx) && float.IsFinite(dy) &&
+                        (Mathf.Abs(dx) > 0.0001f || Mathf.Abs(dy) > 0.0001f))
+                    {
+                        float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) *
+                                      _config.Sensitivity.Value;
+                        float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) *
+                                      _config.Sensitivity.Value;
+                        _romanceYawOffset += dx * sensX;
+                        _romancePitchOffset -= dy * sensY;
+                        _romanceIdle = 0f;
+                        looking = true;
+                    }
                 }
+
                 if (!_config.FullFreeLook.Value)
-                    _romanceYawOffset = Mathf.Clamp(_romanceYawOffset,
-                        -Mathf.Clamp(_config.YawLimit.Value, 0f, 180f),
-                        Mathf.Clamp(_config.YawLimit.Value, 0f, 180f));
+                {
+                    float limit = Mathf.Clamp(_config.YawLimit.Value, 0f, 180f);
+                    _romanceYawOffset = Mathf.Clamp(_romanceYawOffset, -limit, limit);
+                }
                 _romancePitchOffset = Mathf.Clamp(_romancePitchOffset,
                     -Mathf.Clamp(_config.PitchUpLimit.Value, 0f, 85f),
                     Mathf.Clamp(_config.PitchDownLimit.Value, 0f, 85f));
+
+                if (!looking) _romanceIdle += deltaTime;
+                UpdateRomanceRecenter(deltaTime);
             }
-            else if (_recenter && !_freeLook)
+            else
             {
-                _recenterTime += deltaTime;
-                if (_recenterTime >= _config.RecenterDelay.Value)
-                {
-                    float speed = Mathf.Max(10f, _config.RecenterSpeed.Value) * deltaTime;
-                    _romanceYawOffset = Mathf.MoveTowards(_romanceYawOffset, 0f, speed);
-                    _romancePitchOffset = Mathf.MoveTowards(_romancePitchOffset, 0f, speed);
-                    if (Mathf.Abs(_romanceYawOffset) < 0.5f && Mathf.Abs(_romancePitchOffset) < 0.5f)
-                    {
-                        _romanceYawOffset = 0f;
-                        _romancePitchOffset = 0f;
-                        _recenter = false;
-                    }
-                }
+                _recentering = false;
             }
 
             if (Time.unscaledTime >= _nextRefresh)
@@ -676,6 +637,113 @@ namespace Crc3d3.ModMenu
                 RefreshBodySkinCut();
             }
         }
+
+        private void UpdateRomanceRecenter(float deltaTime)
+        {
+            if (!_config.Recenter.Value || _menuOpen)
+            {
+                _recentering = false;
+                return;
+            }
+            if (_romanceIdle < Mathf.Max(0f, _config.RecenterDelay.Value))
+            {
+                _recentering = false;
+                return;
+            }
+
+            float step = Mathf.Max(10f, _config.RecenterSpeed.Value) * deltaTime;
+            _romanceYawOffset = Mathf.MoveTowards(_romanceYawOffset, 0f, step);
+            if (_config.RecenterPitch.Value)
+                _romancePitchOffset = Mathf.MoveTowards(_romancePitchOffset, 0f, step);
+
+            bool done = Mathf.Abs(_romanceYawOffset) < 0.5f &&
+                        (!_config.RecenterPitch.Value || Mathf.Abs(_romancePitchOffset) < 0.5f);
+            if (done)
+            {
+                _romanceYawOffset = 0f;
+                if (_config.RecenterPitch.Value) _romancePitchOffset = 0f;
+            }
+            _recentering = !done;
+        }
+
+        // ------------------------------------------------------------------ 自由视角切换
+
+        internal void ToggleFreeLookFromMenu()
+        {
+            if (!_active)
+            {
+                _status = "第一人称未激活，无法切换视角模式";
+                return;
+            }
+            if (_mode == Mode.City) ToggleCityFreeLook();
+            else if (_mode == Mode.Romance) ToggleRomanceFreeLook();
+        }
+
+        private void ToggleCityFreeLook()
+        {
+            if (!_active || _mode != Mode.City) return;
+            bool enable = !_rig.FreeLook;
+            _rig.SetFreeLook(enable);
+            _recentering = false;
+            if (enable)
+            {
+                _wasMoving = false;
+            }
+            else
+            {
+                _idleBodyYaw = _rig.BodyYaw;
+                _wasMoving = IsMoving(GameProbe.Player);
+            }
+            _status = enable ? "城市自由视角" : "城市第一人称";
+            if (_debug) Plugin.Log?.LogInfo("[FPS] city free-look=" + enable);
+        }
+
+        private void ToggleRomanceFreeLook()
+        {
+            if (!_active || _mode != Mode.Romance) return;
+            if (!_config.RomanceFreeLook.Value)
+            {
+                _status = "夜战自由视角已在菜单里关闭";
+                return;
+            }
+            SetRomanceFreeLook(!_romanceFreeLook, !_menuOpen);
+            _status = _romanceFreeLook ? "夜战自由视角" : "夜战第一人称";
+        }
+
+        private void SetRomanceFreeLook(bool enable, bool handleCursor)
+        {
+            if (enable == _romanceFreeLook) return;
+            _romanceFreeLook = enable;
+            _romanceIdle = 0f;
+            _recentering = false;
+            _romanceYawOffset = 0f;
+            _romancePitchOffset = 0f;
+            if (handleCursor)
+            {
+                if (enable) AcquireRomanceCursor();
+                else ReleaseRomanceCursor();
+            }
+        }
+
+        private void AcquireRomanceCursor()
+        {
+            if (_ownsCursor) return;
+            _savedLock = Cursor.lockState;
+            _savedVisible = Cursor.visible;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            _ownsCursor = true;
+        }
+
+        private void ReleaseRomanceCursor()
+        {
+            if (!_ownsCursor) return;
+            Cursor.lockState = _savedLock;
+            Cursor.visible = _savedVisible;
+            _ownsCursor = false;
+        }
+
+        // ------------------------------------------------------------------ 相机位姿
 
         internal void Present()
         {
@@ -684,6 +752,7 @@ namespace Crc3d3.ModMenu
             {
                 if (_mode == Mode.City && (GameProbe.IsAdvMode || !GameProbe.IsFieldOperationEnabled))
                 {
+                    if (Time.unscaledTime < _graceUntil) return;
                     StopInternal(true, true, "游戏接管相机（剧情/事件），已退出第一人称", false);
                     return;
                 }
@@ -704,18 +773,20 @@ namespace Crc3d3.ModMenu
 
         private void PresentCity()
         {
-            _maid.transform.rotation = Quaternion.Euler(0f, _bodyYawTarget, 0f);
-            Vector3 right = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
-            Vector3 forward = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
+            PlayerMoveController player = GameProbe.Player;
+            if (player == null || !player.IsHoldingFollow)
+                MoveAdapter.WriteBody(_maid, _rig.BodyYaw);
+
+            Quaternion flat = Quaternion.Euler(0f, _rig.ViewYaw, 0f);
             Vector3 position = _head != null
                 ? _head.position + Vector3.up * _headToEyeY
                 : _maid.transform.position + Vector3.up * 1.5f;
-            position += right * _config.OffsetX.Value;
+            position += flat * Vector3.right * _config.OffsetX.Value;
             position += Vector3.up * _config.OffsetY.Value;
-            position += forward * _config.OffsetZ.Value;
+            position += flat * Vector3.forward * _config.OffsetZ.Value;
 
-            Quaternion rotation = Quaternion.Euler(_pitch, _yaw, 0f);
-            _main.transform.SetPositionAndRotation(position, rotation);
+            _main.transform.SetPositionAndRotation(position,
+                Quaternion.Euler(_rig.ViewPitch, _rig.ViewYaw, 0f));
         }
 
         private void PresentRomance()
@@ -734,6 +805,8 @@ namespace Crc3d3.ModMenu
             Quaternion rotation = baseRotation * Quaternion.Euler(_romancePitchOffset, _romanceYawOffset, 0f);
             _main.transform.SetPositionAndRotation(position, rotation);
         }
+
+        // ------------------------------------------------------------------ 隐藏与裁剪
 
         internal void RefreshHideMode()
         {
@@ -784,14 +857,13 @@ namespace Crc3d3.ModMenu
             }
         }
 
+        // ------------------------------------------------------------------ 菜单
+
         internal void OnMenuOpened()
         {
             _menuOpen = true;
-            if (_freeLook)
-            {
-                _freeLook = false;
-                _recenter = false;
-            }
+            _recentering = false;
+            _rig.ResetIdle();
             if (_mode == Mode.City && _ownsCursor)
             {
                 Cursor.lockState = CursorLockMode.None;
@@ -800,28 +872,33 @@ namespace Crc3d3.ModMenu
             }
             else if (_mode == Mode.Romance && _ownsCursor)
             {
-                Cursor.lockState = _savedLock;
-                Cursor.visible = _savedVisible;
-                _ownsCursor = false;
+                ReleaseRomanceCursor();
             }
         }
 
         internal void OnMenuClosed()
         {
             _menuOpen = false;
+            _rig.ResetIdle();
             if (!_active) return;
             if (_mode == Mode.City && _ownsCursor)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
-            else if (_mode == Mode.Romance && !_freeLook)
+            else if (_mode == Mode.Romance)
             {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                if (_romanceFreeLook) AcquireRomanceCursor();
+                else
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
             }
             _menuReleasedCursor = false;
         }
+
+        // ------------------------------------------------------------------ 停止
 
         internal void StopExternally(string reason, bool restoreCameraPose = true)
         {
@@ -840,8 +917,10 @@ namespace Crc3d3.ModMenu
             Mode stopMode = _mode;
             _active = false;
             _mode = Mode.None;
-            _freeLook = false;
-            _recenter = false;
+            _rig.SetFreeLook(false);
+            _romanceFreeLook = false;
+            _recentering = false;
+
             if (restoreCursor) RestoreCursor(stopMode == Mode.City);
             if (_main != null)
             {
@@ -872,11 +951,16 @@ namespace Crc3d3.ModMenu
             _lens = null;
             _orbit = null;
             _hasFieldPose = false;
+            _ownsCursor = false;
+            _menuReleasedCursor = false;
+            _rig.Reset(0f);
             if (clearWant) _wantRomance = false;
             if (wasActive) _status = reason;
             if (wasActive) _lastStopReason = reason;
             if (wasActive) Plugin.Log?.LogInfo("[FPS] stop: " + reason);
         }
+
+        // ------------------------------------------------------------------ 光标
 
         private void SaveAndTakeCursor(bool take)
         {
@@ -928,24 +1012,10 @@ namespace Crc3d3.ModMenu
             catch { }
         }
 
-        private void ModifyMoveVectorInternal(BaseMoveController controller, ref Vector3 vector)
-        {
-            PlayerMoveController player = GameProbe.Player;
-            if (player == null || controller != player || player.playerInput == null) return;
-            Vector2 input = player.playerInput.MoveInput;
-            if (input.sqrMagnitude < 0.0001f) return;
-            float speed = vector.magnitude;
-            if (speed < 0.001f) return;
-            Vector3 direction = Quaternion.Euler(0f, _freeLook || _recenter ? _lockedYaw : _yaw, 0f) *
-                                 new Vector3(input.x, 0f, input.y);
-            direction.y = 0f;
-            if (direction.sqrMagnitude < 0.0001f) return;
-            vector = direction.normalized * speed;
-        }
+        // ------------------------------------------------------------------ 辅助
 
-        private bool IsMoving()
+        private bool IsMoving(PlayerMoveController player)
         {
-            PlayerMoveController player = GameProbe.Player;
             if (player == null) return false;
             if (player.IsMove) return true;
             return player.playerInput != null && player.playerInput.HasMoveDirection;
@@ -978,13 +1048,6 @@ namespace Crc3d3.ModMenu
             catch { return 0; }
         }
 
-        private static float Normalize(float angle)
-        {
-            angle %= 360f;
-            if (angle < 0f) angle += 360f;
-            return angle;
-        }
-
         private void LogError(Exception exception)
         {
             if (exception == null) return;
@@ -993,11 +1056,3 @@ namespace Crc3d3.ModMenu
         }
     }
 }
-
-
-
-
-
-
-
-

@@ -84,7 +84,7 @@ namespace Crc3d3.ModMenu
 
             RegisterHotkey("menu", "设置菜单", "打开/关闭本菜单", config.MenuKey, new Hotkey(KeyCode.F12));
             RegisterHotkey("firstperson", "第一人称切换", "城市/夜战第一人称开关", config.ToggleKey, new Hotkey(KeyCode.V));
-            RegisterHotkey("freelook", "自由转向", "按住时自由转向；默认鼠标左键", config.FreeLookKey, new Hotkey(KeyCode.Mouse0));
+            RegisterHotkey("freelook", "自由视角切换", "按下切换自由视角；城市与夜战通用", config.FreeLookKey, new Hotkey(KeyCode.B));
         }
 
         private void RegisterHotkey(string id, string label, string description, ConfigEntry<string> entry,
@@ -238,25 +238,45 @@ namespace Crc3d3.ModMenu
                 if (other.Value.Key == candidate.Key)
                     return "与“" + other.Label + "”使用同一个主键。";
             }
-            string gameAction;
-            if (GameKeys.TryGetValue(candidate.Key, out gameAction))
+            string gameAction = GameKeyAction(candidate.Key);
+            if (gameAction != null)
                 return "与游戏原生按键冲突：" + gameAction + "。";
-            if (candidate.Key == KeyCode.F1)
-                return "F1 是游戏原生光标锁定切换键。";
             return null;
         }
 
-        private static readonly Dictionary<KeyCode, string> GameKeys = new Dictionary<KeyCode, string>
+        /// <summary>
+        /// 游戏支持改键（InputManager.KeyCodeTable），所以冲突检查读运行时表而不是写死键位。
+        /// 表在游戏初始化前是空的，那段时间不会报冲突。
+        /// </summary>
+        private static string GameKeyAction(KeyCode key)
         {
-            { KeyCode.E, "交互" },
-            { KeyCode.Escape, "取消/菜单" },
-            { KeyCode.M, "地图" },
-            { KeyCode.Q, "随行切换" },
-            { KeyCode.R, "牵手动作" },
-            { KeyCode.P, "状态" },
-            { KeyCode.T, "待办/推进时间" },
-            { KeyCode.F1, "光标锁定切换" }
-        };
+            if (key == KeyCode.F1) return "光标锁定切换";
+            try
+            {
+                foreach (KeyValuePair<CRC.VirtualKeyCode, KeyCode> pair in CRC.InputManager.KeyCodeTable)
+                {
+                    if (pair.Value != key) continue;
+                    string action;
+                    if (GameActions.TryGetValue(pair.Key, out action)) return action;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static readonly Dictionary<CRC.VirtualKeyCode, string> GameActions =
+            new Dictionary<CRC.VirtualKeyCode, string>
+            {
+                { CRC.VirtualKeyCode.Interact, "交互" },
+                { CRC.VirtualKeyCode.Cancel, "取消" },
+                { CRC.VirtualKeyCode.OpenMenu, "打开菜单" },
+                { CRC.VirtualKeyCode.OpenMapUI, "地图" },
+                { CRC.VirtualKeyCode.ToggleWalkTogetherType, "随行切换" },
+                { CRC.VirtualKeyCode.CallChangeHoldingScript, "牵手动作" },
+                { CRC.VirtualKeyCode.OpenStatusUI, "状态" },
+                { CRC.VirtualKeyCode.OpenToDoListUI, "待办" },
+                { CRC.VirtualKeyCode.AdvanceTimeSection, "推进时间" }
+            };
 
         private bool HandleCapture()
         {

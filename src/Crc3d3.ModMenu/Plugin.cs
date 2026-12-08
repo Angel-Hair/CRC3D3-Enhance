@@ -25,10 +25,14 @@ namespace Crc3d3.ModMenu
                 FpsUnlocker.Initialize();
                 FirstPerson = new FirstPersonController(ConfigModel);
                 Menu = new ModMenu(ConfigModel, FirstPerson);
-                var poseObject = new GameObject("Crc3d3ModMenu.PoseDriver");
-                poseObject.hideFlags = HideFlags.HideAndDontSave;
-                DontDestroyOnLoad(poseObject);
-                poseObject.AddComponent<FpsPoseDriver>();
+
+                var driver = new GameObject("Crc3d3ModMenu.Driver");
+                driver.hideFlags = HideFlags.HideAndDontSave;
+                DontDestroyOnLoad(driver);
+                // 一个负责帧首推进（视角/转身/回中要先于游戏移动），一个负责帧末覆写相机。
+                driver.AddComponent<FpsDriver>();
+                driver.AddComponent<FpsPoseDriver>();
+
                 Menu.Opened += FirstPerson.OnMenuOpened;
                 Menu.Closed += FirstPerson.OnMenuClosed;
                 SceneManager.activeSceneChanged += OnSceneChanged;
@@ -42,7 +46,10 @@ namespace Crc3d3.ModMenu
             }
         }
 
-        private void Update()
+        /// <summary>
+        /// 由 <see cref="FpsDriver"/> 在帧首调用（执行序 -10000）。
+        /// </summary>
+        internal void UpdateFrame()
         {
             try
             {
@@ -56,11 +63,6 @@ namespace Crc3d3.ModMenu
                 Log?.LogError(exception);
                 try { FirstPerson?.StopExternally("更新异常，已恢复相机。", false); } catch { }
             }
-        }
-
-        private void LateUpdate()
-        {
-            // 第一人称位姿由 FpsPoseDriver 以更高的执行顺序写入，确保晚于游戏自身的 LateUpdate。
         }
 
         private void OnGUI()
@@ -93,4 +95,3 @@ namespace Crc3d3.ModMenu
         }
     }
 }
-
