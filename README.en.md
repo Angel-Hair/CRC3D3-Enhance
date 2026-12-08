@@ -33,22 +33,6 @@ All keys can be rebound on the **Hotkeys** page. Bindings are stored in `BepInEx
 | W/S | Along the camera | Along the body, S is slower |
 | Recenter | Inactive | Active (must be enabled) |
 
-## Interface language
-
-| Value | Behaviour |
-|---|---|
-| Auto (default) | Chinese (Simplified or Traditional) system language → Simplified Chinese, everything else → English |
-| 简体中文 | Always Simplified Chinese |
-| English | Always English |
-
-- Switch instantly in the menu under **System → Language**, no restart needed; you can also edit
-  `[General] Language` in the config file.
-- Only Chinese and English are maintained. Other languages have no translation and fall back to
-  English by the rule above.
-- Config-file comments are written in the language that was active when the file was first created;
-  after switching languages the comments change on the next save.
-- **Logs are always English**, which keeps them searchable.
-
 ## Installation
 
 1. Download `BepInEx_win_x64_5.4.x` from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases)
@@ -91,8 +75,6 @@ Delete `BepInEx/plugins/Crc3d3.Enhance/`. Nothing in the game installation is mo
   mod exits.
 - During night battles the mod takes over mouse input while first person is active and restores it
   afterwards.
-- After switching the language, status lines that are **already on screen** keep the old language
-  until the next state update; page titles and settings change immediately.
 - The mod never touches save files or the game's own `config.cfg`; it only writes
   `BepInEx\config\crc3d3.enhance.cfg`.
 
@@ -145,14 +127,6 @@ pwsh -NoProfile -File .\build\build.ps1 -GameDir '<game dir>' -Pack
 # -> crc3d3-enhance-0.4.0.zip
 ```
 
-Note: the DLLs under `dist\` are committed on purpose. CI machines do not have the game assemblies
-and therefore cannot compile the plugin; the committed DLL is what CI packages. After changing
-`src\`, rebuild and commit `dist\`, otherwise `python build\package.py --verify-source` fails.
-
 ## License
 
 Code and documentation are released under the MIT License, see [LICENSE](LICENSE).
-
-The game and its assets belong to KISS; this repository contains no game files.
-At runtime the mod depends on BepInEx 5 (LGPL-2.1) and the HarmonyX shipped with BepInEx (MIT);
-both are installed by the user and are not redistributed here.
