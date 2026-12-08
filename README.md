@@ -1,6 +1,6 @@
 # CRC3D3 体验增强插件
 
-[English](README.en.md) · **简体中文**
+**简体中文** · [English](README.en.md)
 
 本MOD旨在为 《カスタムロマンスシティ3D3 / Custom Romance City 3D3》 提供帧率解锁、第一人称、自由视角等提高游戏体验的一系列功能。
 
