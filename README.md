@@ -10,16 +10,17 @@
 |---|---|---|
 | 游戏 | CRC3D3（1.3.1） | [游戏更新补丁地址](https://crc3d3.jp/update/) |
 | BepInEx | 5.4.23.2 起（更新的 5.4.x 均可） | [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) |
-| 插件 | 0.4.0 | - |
 
 ## 功能简介
 
 | 功能 | 简介 | 默认键 | 备注 |
 |---|---|---|---|
 | MOD界面 | 统一显示各项功能的配置菜单，以及管理快捷键 | F12 | - |
-| 帧率解锁 | 解除游戏FPS限制 | 在MOD界面配置开启 | - |
+| 帧率解锁 | 解除游戏FPS限制 | 在MOD界面配置开启 | 游戏内帧数显示可调字号 |
 | 第一人称 | 按键切换第一人称 | V | 自由活动和SEX生效，支持抱臂和拉手 |
 | 自由视角 | 在第一人称模式下，将镜头与身体解耦，A/D 转身、W/S 沿身体前后 | B | 第一人称模式下生效 |
+
+**另外，按ALT键可在鼠标被接管时，强制呼出/隐藏鼠标。**
 
 按键都可以在菜单的“快捷键”页修改。改键会保存到 `BepInEx\config\crc3d3.enhance.cfg`。
 
@@ -52,7 +53,7 @@
    ```
 
 3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现
-   `CRC3D3 Enhance 0.4.0 loaded` 与 `[I18N] language=...`。
+   `CRC3D3 Enhance 0.5.0 loaded` 与 `[I18N] language=...`。
 4. 默认按 **F12** 打开菜单。
 
 安装包里只有这个插件目录，不会覆盖游戏的任何原始文件。
@@ -65,7 +66,7 @@
 
 - 游戏动画只有前进一套，没有侧移和后退动作：普通模式 A/D 横移、自由视角原地转身、S 后退都沿用前进动画（可用“后退速度”降低违和感）。
 - 第一人称镜头位置始终跟随游戏原生头部骨骼，保留了走路/跑步的头部起伏。
-- 第一人称只在城市自由活动和夜战主阶段生效，剧情 ADV、拍照、小游戏、原生 `FPSCamera` 占用相机时自动退出。
+- 第一人称只在城市自由活动和夜战主阶段生效，剧情 ADV、拍照、小游戏、原生 `FPSCamera` 占用相机时自动退出；夜战需要手动按 V 进入，换体位期间保持不退出。
 - 夜战中，第一人称激活期间鼠标操作由插件接管，退出后恢复。
 - 本 MOD 不修改游戏存档和游戏 `config.cfg` ，只写自己的 `BepInEx\config\crc3d3.enhance.cfg`。
 
@@ -114,7 +115,7 @@ pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Deploy
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Pack
-# 产物：crc3d3-enhance-0.4.0.zip
+# 产物：crc3d3-enhance-0.5.0.zip
 ```
 
 ## 许可

@@ -57,6 +57,7 @@ namespace Crc3d3.Enhance
                 Menu?.Tick();
                 FpsUnlocker.Tick(ConfigModel);
                 FpsCounterTweak.Tick(ConfigModel);
+                CursorForce.Tick(ConfigModel);
                 FirstPerson?.Tick(Time.deltaTime);
             }
             catch (Exception exception)
@@ -93,6 +94,7 @@ namespace Crc3d3.Enhance
                 HarmonyPatches.Dispose();
                 FpsUnlocker.Restore();
                 FpsCounterTweak.Restore();
+                CursorForce.Restore();
             }
             catch (Exception exception) { Log?.LogError(exception); }
         }

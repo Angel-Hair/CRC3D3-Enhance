@@ -25,9 +25,6 @@ namespace Crc3d3.Enhance
 
         private Mode _mode;
         private bool _active;
-        private bool _wantRomance;
-        private bool _romanceAutoSuppressed;
-        private int _romanceSessionKey;
 
         private Maid _maid;
         private TBody _body;
@@ -55,7 +52,6 @@ namespace Crc3d3.Enhance
         private bool _nearClipWasEnabled;
         private float _savedNearClip;
         private CursorLockMode _savedLock;
-        private bool _savedVisible;
         private bool _ownsCursor;
         private bool _menuReleasedCursor;
         private bool _nearClipCaptured;
@@ -204,10 +200,10 @@ namespace Crc3d3.Enhance
             if (_active && (_maid == null || !_maid.gameObject.scene.isLoaded ||
                             _maid.gameObject.scene.handle != _sceneHandle))
             {
-                StopInternal(true, true, new Reason("fps.stop.sceneChanged"), false);
+                StopInternal(true, new Reason("fps.stop.sceneChanged"), false);
                 return;
             }
-            if (_active && _mode == Mode.City && _ownsCursor && !_menuOpen &&
+            if (_active && _mode == Mode.City && _ownsCursor && !_menuOpen && !CursorForce.Active &&
                 Cursor.lockState != CursorLockMode.Locked)
             {
                 _ownsCursor = false;
@@ -215,7 +211,7 @@ namespace Crc3d3.Enhance
 
             if (!_config.Enabled.Value || !_config.FirstPersonEnabled.Value)
             {
-                if (_active) StopInternal(true, true,
+                if (_active) StopInternal(true,
                     new Reason(_config.Enabled.Value ? "fps.stop.fpOff" : "fps.stop.modOff"));
                 return;
             }
@@ -230,13 +226,6 @@ namespace Crc3d3.Enhance
             _cityReason = cityReason;
             _romanceReason = romanceReason;
 
-            int sessionKey = RomanceProbe.SessionKey();
-            if (sessionKey != _romanceSessionKey)
-            {
-                _romanceSessionKey = sessionKey;
-                _romanceAutoSuppressed = false;
-            }
-
             if (lookToggle && _active)
             {
                 if (_mode == Mode.City) ToggleCityFreeLook();
@@ -247,8 +236,7 @@ namespace Crc3d3.Enhance
             {
                 if (_active)
                 {
-                    if (_mode == Mode.Romance) _romanceAutoSuppressed = true;
-                    StopInternal(true, _mode != Mode.Romance, new Reason("fps.stop.manual"));
+                    StopInternal(true, new Reason("fps.stop.manual"));
                     return;
                 }
                 if (cityOk)
@@ -274,23 +262,24 @@ namespace Crc3d3.Enhance
                     if (!cityOk)
                     {
                         if (grace) return;
-                        StopInternal(true, true, new Reason("fps.stop.cityLost", cityReason), false);
+                        StopInternal(true, new Reason("fps.stop.cityLost", cityReason), false);
                         return;
                     }
                     UpdateCity(deltaTime);
                 }
                 else if (_mode == Mode.Romance)
                 {
-                    if (!romanceOk)
+                    // 维持条件比进入条件宽松：黑屏淡入淡出、部件重载都算正常，换体位不会掉出去。
+                    if (!IsRomanceSessionValid(out Maid current, out Reason reason))
                     {
                         if (grace) return;
-                        SuspendRomance(new Reason("fps.stop.romanceLost", romanceReason));
+                        StopInternal(true, new Reason("fps.stop.romanceLost", reason), false);
                         return;
                     }
-                    if (romanceActor != _maid)
+                    if (current != _maid)
                     {
-                        StopInternal(true, false, new Reason("fps.stop.actorChanged"), false);
-                        StartRomance(romanceActor);
+                        StopInternal(true, new Reason("fps.stop.actorChanged"), false);
+                        StartRomance(current);
                         return;
                     }
                     UpdateRomance(deltaTime);
@@ -298,19 +287,7 @@ namespace Crc3d3.Enhance
                 return;
             }
 
-            if (romanceOk && _config.RomanceAutoEnter.Value && !_romanceAutoSuppressed)
-            {
-                StartRomance(romanceActor);
-                return;
-            }
-            if (_wantRomance && romanceOk && !_romanceAutoSuppressed)
-            {
-                StartRomance(romanceActor);
-            }
-            else if (!romanceOk && !_lastStopReason.IsSet)
-            {
-                _status = romanceReason;
-            }
+            if (!romanceOk && !_lastStopReason.IsSet) _status = romanceReason;
         }
 
         private bool TryCity(bool forceChase, out Reason reason)
@@ -386,6 +363,28 @@ namespace Crc3d3.Enhance
             }
         }
 
+        /// <summary>
+        /// 夜战已激活时的维持条件：只看会话、阶段和演员，不看相机。
+        /// 换体位会走 0.2 秒黑屏淡出/淡入，那只是相机上的遮罩，镜头本体没变，
+        /// 所以这里不再用 CameraUsable，否则每次换体位都会掉出去再重进。
+        /// </summary>
+        private bool IsRomanceSessionValid(out Maid actor, out Reason reason)
+        {
+            actor = null;
+            if (!RomanceProbe.TryGetSession(out actor, out reason)) return false;
+            try
+            {
+                if (GameProbe.IsPhotoModeActive) { reason = new Reason("reason.city.photo"); return false; }
+                if (GameProbe.IsNativeFpsActive) { reason = new Reason("reason.city.nativeFps"); return false; }
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason = new Reason("reason.romance.cameraReadFailed", GameProbe.ShortError(exception));
+                return false;
+            }
+        }
+
         // ------------------------------------------------------------------ 会话生命周期
 
         private void StartCity()
@@ -433,13 +432,12 @@ namespace Crc3d3.Enhance
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
-                _wantRomance = false;
                 _status = new Reason("fps.status.startCity");
                 Plugin.Log?.LogInfo("[FPS] start city");
             }
             catch (Exception exception)
             {
-                StopInternal(true, true,
+                StopInternal(true,
                     new Reason("fps.stop.startCityFailed", GameProbe.ShortError(exception)), false);
                 Plugin.Log?.LogError(exception);
             }
@@ -480,23 +478,20 @@ namespace Crc3d3.Enhance
                 _lens.nearClipPlane = _config.NearClip.Value;
                 _nearClipCaptured = true;
 
-                _savedLock = Cursor.lockState;
-                _savedVisible = Cursor.visible;
-                _ownsCursor = false;
-                _menuReleasedCursor = false;
+                // 夜战第一人称也接管鼠标：命令面板要用的鼠标交给 Alt 临时呼出。
+                SaveAndTakeCursor(!_menuOpen);
 
                 try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
                 catch (Exception headException) { Plugin.Log?.LogWarning("[FPS] romance head hide failed: " + headException.Message); }
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
-                _wantRomance = true;
                 _status = new Reason("fps.status.startRomance");
                 Plugin.Log?.LogInfo("[FPS] start romance");
             }
             catch (Exception exception)
             {
-                StopInternal(true, false,
+                StopInternal(true,
                     new Reason("fps.stop.startRomanceFailed", GameProbe.ShortError(exception)), false);
                 Plugin.Log?.LogError(exception);
             }
@@ -506,10 +501,11 @@ namespace Crc3d3.Enhance
 
         private void UpdateCity(float deltaTime)
         {
-            if (_maid == null || _body == null) { StopInternal(true, true, new Reason("fps.stop.playerLost"), false); return; }
-            if (!_menuOpen && Cursor.lockState != CursorLockMode.Locked)
+            if (_maid == null || _body == null) { StopInternal(true, new Reason("fps.stop.playerLost"), false); return; }
+            // 强制呼出鼠标时不算"光标被游戏释放"，否则按 Alt 会直接退出第一人称。
+            if (!_menuOpen && !CursorForce.Active && Cursor.lockState != CursorLockMode.Locked)
             {
-                StopInternal(true, true, new Reason("fps.stop.cursorReleased"), true);
+                StopInternal(true, new Reason("fps.stop.cursorReleased"), true);
                 return;
             }
 
@@ -602,11 +598,13 @@ namespace Crc3d3.Enhance
 
         private void UpdateRomance(float deltaTime)
         {
-            if (_maid == null || _body == null || _head == null) { SuspendRomance(new Reason("fps.stop.romanceActorLost")); return; }
+            if (_maid == null) { StopInternal(true, new Reason("fps.stop.romanceActorLost"), false); return; }
+            RefreshRomanceBones();
+            if (_body == null || _head == null) { StopInternal(true, new Reason("fps.stop.romanceActorLost"), false); return; }
 
             if (!_config.RomanceFreeLook.Value && _romanceFreeLook)
             {
-                SetRomanceFreeLook(false, !_menuOpen);
+                SetRomanceFreeLook(false);
             }
 
             if (_romanceFreeLook)
@@ -724,11 +722,11 @@ namespace Crc3d3.Enhance
                 _status = new Reason("fps.status.romanceFreeDisabled");
                 return;
             }
-            SetRomanceFreeLook(!_romanceFreeLook, !_menuOpen);
+            SetRomanceFreeLook(!_romanceFreeLook);
             _status = new Reason(_romanceFreeLook ? "fps.status.romanceFree" : "fps.status.startRomance");
         }
 
-        private void SetRomanceFreeLook(bool enable, bool handleCursor)
+        private void SetRomanceFreeLook(bool enable)
         {
             if (enable == _romanceFreeLook) return;
             _romanceFreeLook = enable;
@@ -736,29 +734,6 @@ namespace Crc3d3.Enhance
             _recentering = false;
             _romanceYawOffset = 0f;
             _romancePitchOffset = 0f;
-            if (handleCursor)
-            {
-                if (enable) AcquireRomanceCursor();
-                else ReleaseRomanceCursor();
-            }
-        }
-
-        private void AcquireRomanceCursor()
-        {
-            if (_ownsCursor) return;
-            _savedLock = Cursor.lockState;
-            _savedVisible = Cursor.visible;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-            _ownsCursor = true;
-        }
-
-        private void ReleaseRomanceCursor()
-        {
-            if (!_ownsCursor) return;
-            Cursor.lockState = _savedLock;
-            Cursor.visible = _savedVisible;
-            _ownsCursor = false;
         }
 
         // ------------------------------------------------------------------ 相机位姿
@@ -771,7 +746,7 @@ namespace Crc3d3.Enhance
                 if (_mode == Mode.City && (GameProbe.IsAdvMode || !GameProbe.IsFieldOperationEnabled))
                 {
                     if (Time.unscaledTime < _graceUntil) return;
-                    StopInternal(true, true, new Reason("fps.stop.cameraTakenOver"), false);
+                    StopInternal(true, new Reason("fps.stop.cameraTakenOver"), false);
                     return;
                 }
                 _main.isNearClipUpdateEnabled = false;
@@ -785,7 +760,7 @@ namespace Crc3d3.Enhance
             catch (Exception exception)
             {
                 LogError(exception);
-                StopInternal(true, true,
+                StopInternal(true,
                     new Reason("fps.stop.cameraFailed", GameProbe.ShortError(exception)), false);
             }
         }
@@ -815,14 +790,37 @@ namespace Crc3d3.Enhance
             if (_eyeL != null && _eyeR != null) eye = (_eyeL.position + _eyeR.position) * 0.5f;
             else if (_eyeL != null) eye = _eyeL.position;
 
-            Vector3 forward = _head.forward;
-            Vector3 up = _head.up;
-            Vector3 right = _head.right;
+            // 头骨局部 +Y 才是面朝方向，+Z 是头顶（见 FaceOverdrawController / OverdrawFace 的约定）。
+            // 右向量用世界上方向重建，避免依赖头骨 X 轴的符号，画面也不会跟着头部侧倾翻滚。
+            Vector3 forward = _head.up;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            if (right.sqrMagnitude < 0.0001f) right = Vector3.Cross(_head.forward, forward);
+            right.Normalize();
+            Vector3 up = Vector3.Cross(forward, right);
+
             Vector3 position = eye + right * _config.OffsetX.Value + up * _config.OffsetY.Value +
                                forward * _config.OffsetZ.Value;
             Quaternion baseRotation = Quaternion.LookRotation(forward, up);
             Quaternion rotation = baseRotation * Quaternion.Euler(_romancePitchOffset, _romanceYawOffset, 0f);
             _main.transform.SetPositionAndRotation(position, rotation);
+        }
+
+        /// <summary>
+        /// 换体位时游戏可能重建骨架：缓存的头/眼骨被销毁后要重新取，
+        /// 取不到就跳过本帧（画面在黑屏里，无所谓），避免把会话停掉。
+        /// </summary>
+        private void RefreshRomanceBones()
+        {
+            try
+            {
+                TBody body = _maid != null ? _maid.body0 : null;
+                if (body == null) return;
+                _body = body;
+                if (_head == null) _head = body.trsHead;
+                if (_eyeL == null) _eyeL = body.trsEyeL;
+                if (_eyeR == null) _eyeR = body.trsEyeR;
+            }
+            catch { }
         }
 
         // ------------------------------------------------------------------ 隐藏与裁剪
@@ -883,15 +881,11 @@ namespace Crc3d3.Enhance
             _menuOpen = true;
             _recentering = false;
             _rig.ResetIdle();
-            if (_mode == Mode.City && _ownsCursor)
+            if (_ownsCursor)
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 _menuReleasedCursor = true;
-            }
-            else if (_mode == Mode.Romance && _ownsCursor)
-            {
-                ReleaseRomanceCursor();
             }
         }
 
@@ -900,19 +894,9 @@ namespace Crc3d3.Enhance
             _menuOpen = false;
             _rig.ResetIdle();
             if (!_active) return;
-            if (_mode == Mode.City && _ownsCursor)
+            if (_ownsCursor)
             {
                 Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-            }
-            else if (_mode == Mode.Romance)
-            {
-                if (_romanceFreeLook) AcquireRomanceCursor();
-                else
-                {
-                    Cursor.lockState = CursorLockMode.None;
-                    Cursor.visible = true;
-                }
             }
             _menuReleasedCursor = false;
         }
@@ -922,16 +906,10 @@ namespace Crc3d3.Enhance
         /// <summary>由外部（插件、菜单、场景切换）停止，reasonKey 是 <see cref="StringTable"/> 的 key。</summary>
         internal void StopExternally(string reasonKey, bool restoreCameraPose = true)
         {
-            StopInternal(true, true, new Reason(reasonKey), restoreCameraPose);
+            StopInternal(true, new Reason(reasonKey), restoreCameraPose);
         }
 
-        private void SuspendRomance(Reason reason)
-        {
-            StopInternal(true, false, reason, false);
-            _wantRomance = true;
-        }
-
-        private void StopInternal(bool restoreCursor, bool clearWant, Reason reason, bool restoreCameraPose = true)
+        private void StopInternal(bool restoreCursor, Reason reason, bool restoreCameraPose = true)
         {
             bool wasActive = _active;
             Mode stopMode = _mode;
@@ -974,7 +952,6 @@ namespace Crc3d3.Enhance
             _ownsCursor = false;
             _menuReleasedCursor = false;
             _rig.Reset(0f);
-            if (clearWant) _wantRomance = false;
             if (wasActive)
             {
                 _status = reason;
@@ -988,13 +965,12 @@ namespace Crc3d3.Enhance
         private void SaveAndTakeCursor(bool take)
         {
             _savedLock = Cursor.lockState;
-            _savedVisible = Cursor.visible;
             _ownsCursor = true;
             _menuReleasedCursor = false;
             if (take)
             {
+                // 锁定即隐藏，不写 visible。
                 Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
             }
             else
             {
@@ -1008,12 +984,7 @@ namespace Crc3d3.Enhance
             bool field = forceFieldLock && GameProbe.IsFieldOperationEnabled && !SettingsMenu.IsOpen;
             if (!_ownsCursor)
             {
-                if (forceFieldLock)
-                {
-                    if (field) Cursor.lockState = CursorLockMode.Locked;
-                    else Cursor.lockState = CursorLockMode.None;
-                    Cursor.visible = !field;
-                }
+                if (forceFieldLock) LockOrShow(field);
                 return;
             }
             bool stillOurs = Cursor.lockState == CursorLockMode.Locked ||
@@ -1025,14 +996,28 @@ namespace Crc3d3.Enhance
             {
                 if (forceFieldLock)
                 {
-                    Cursor.lockState = field ? CursorLockMode.Locked : CursorLockMode.None;
-                    Cursor.visible = !field;
+                    LockOrShow(field);
                     return;
                 }
                 Cursor.lockState = _savedLock;
-                Cursor.visible = _savedVisible;
+                if (_savedLock != CursorLockMode.Locked) Cursor.visible = true;
             }
             catch { }
+        }
+
+        /// <summary>
+        /// 场地内锁回光标，其余情况解锁并显示。
+        /// 关键：锁定时不要写 visible，否则光标会出现在屏幕中心；解锁时补 visible 即可。
+        /// </summary>
+        private static void LockOrShow(bool lockCursor)
+        {
+            if (lockCursor)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                return;
+            }
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
         // ------------------------------------------------------------------ 辅助

@@ -90,6 +90,8 @@ namespace Crc3d3.Enhance
             _pages.Add(new FirstPersonPage());
 
             RegisterHotkey("menu", "hk.menu.label", "hk.menu.desc", config.MenuKey, new Hotkey(KeyCode.F12));
+            RegisterHotkey("cursor", "hk.cursor.label", "hk.cursor.desc", config.CursorKey,
+                new Hotkey(KeyCode.LeftAlt));
             RegisterHotkey("firstperson", "hk.firstPerson.label", "hk.firstPerson.desc", config.ToggleKey,
                 new Hotkey(KeyCode.V));
             RegisterHotkey("freelook", "hk.freeLook.label", "hk.freeLook.desc", config.FreeLookKey,
@@ -156,7 +158,9 @@ namespace Crc3d3.Enhance
             if (_ownsCursor && Cursor.lockState == CursorLockMode.None && Cursor.visible)
             {
                 Cursor.lockState = _savedLock;
-                Cursor.visible = _savedVisible;
+                // 还原到锁定状态时不要写 visible：Locked 由引擎隐藏，写 true 会把光标顶出来。
+                if (_savedLock != CursorLockMode.Locked)
+                    Cursor.visible = _savedVisible || !FirstPersonController.IsActive;
             }
             _ownsCursor = false;
             _capture = null;

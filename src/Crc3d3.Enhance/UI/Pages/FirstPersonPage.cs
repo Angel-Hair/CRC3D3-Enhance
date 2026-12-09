@@ -58,7 +58,6 @@ namespace Crc3d3.Enhance
                     config.BodySkinHidePercent, "0%", true);
 
             page.Card(S.T("fp.card.romance"))
-                .Toggle(S.T("fp.romanceAuto.label"), S.T("fp.romanceAuto.tip"), config.RomanceAutoEnter)
                 .Toggle(S.T("fp.romanceFreeLook.label"), S.T("fp.romanceFreeLook.tip"), config.RomanceFreeLook)
                 .Hint(S.T("fp.romance.hint"));
 
@@ -86,7 +85,6 @@ namespace Crc3d3.Enhance
                 config.Fov.Value = 0f;
                 config.Sensitivity.Value = 1f;
                 config.NearClip.Value = 0.05f;
-                config.RomanceAutoEnter.Value = true;
                 config.RomanceFreeLook.Value = true;
                 config.SaveIfNeeded();
                 fps.RefreshHideMode();

@@ -59,7 +59,7 @@ namespace Crc3d3.Enhance
             __state = __instance.manualInputBlocked;
             try
             {
-                if (SettingsMenu.IsOpen || FirstPersonController.BlocksOrbit(__instance))
+                if (SettingsMenu.IsOpen || FirstPersonController.BlocksOrbit(__instance) || CursorForce.Active)
                     __instance.manualInputBlocked = true;
                 FirstPersonController.Instance?.BeforeOrbit(__instance);
             }
