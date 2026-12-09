@@ -38,6 +38,8 @@ namespace Crc3d3.Enhance
 
                 ["cfg.system.unlockFps"] = Row("关闭垂直同步并解锁帧率。", "Disable vsync and unlock the frame rate."),
                 ["cfg.system.maxFps"] = Row("最大帧率；0 表示不限制。", "Max frame rate; 0 = unlimited."),
+                ["cfg.system.fpsTextScale"] = Row("游戏内帧数显示的字号倍率。",
+                    "Font size multiplier of the in-game FPS display."),
                 ["cfg.system.showFps"] = Row("在菜单状态栏显示当前 FPS。", "Show the current FPS in the menu status bar."),
 
                 ["cfg.fp.enabled"] = Row("第一人称总开关。", "First person master switch."),
@@ -190,6 +192,10 @@ namespace Crc3d3.Enhance
                 ["sys.maxFps.label"] = Row("最大帧率", "Max frame rate"),
                 ["sys.maxFps.tip"] = Row("0 = 不限制。松开鼠标后应用。", "0 = unlimited. Applied when the mouse is released."),
                 ["sys.maxFps.zero"] = Row("（不限）", "(unlimited)"),
+                ["sys.fpsTextScale.label"] = Row("帧数文字大小", "FPS text size"),
+                ["sys.fpsTextScale.tip"] = Row("只影响游戏自带的帧数显示；解锁后三位数不会再换行。",
+                    "Affects the game's own FPS display only; three digits no longer wrap."),
+                ["sys.fpsText.base"] = Row("原始字号", "Base font size"),
                 ["sys.showFps.label"] = Row("状态栏显示 FPS", "Show FPS in the status bar"),
                 ["sys.showFps.tip"] = Row("只影响本菜单状态栏。", "Only affects this menu's status bar."),
                 ["sys.currentFps.label"] = Row("当前 FPS", "Current FPS"),

@@ -56,6 +56,7 @@ namespace Crc3d3.Enhance
                 if (ConfigModel == null) return;
                 Menu?.Tick();
                 FpsUnlocker.Tick(ConfigModel);
+                FpsCounterTweak.Tick(ConfigModel);
                 FirstPerson?.Tick(Time.deltaTime);
             }
             catch (Exception exception)
@@ -77,6 +78,7 @@ namespace Crc3d3.Enhance
             {
                 Menu?.Close();
                 FirstPerson?.StopExternally("fps.stop.sceneChanged", false);
+                FpsCounterTweak.Apply(ConfigModel);
             }
             catch (Exception exception) { Log?.LogError(exception); }
         }
@@ -90,6 +92,7 @@ namespace Crc3d3.Enhance
                 Menu?.Dispose();
                 HarmonyPatches.Dispose();
                 FpsUnlocker.Restore();
+                FpsCounterTweak.Restore();
             }
             catch (Exception exception) { Log?.LogError(exception); }
         }

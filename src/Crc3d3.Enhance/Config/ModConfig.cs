@@ -27,6 +27,7 @@ namespace Crc3d3.Enhance
 
         internal readonly ConfigEntry<bool> UnlockFps;
         internal readonly ConfigEntry<int> MaxFps;
+        internal readonly ConfigEntry<float> FpsTextScale;
         internal readonly ConfigEntry<bool> ShowFps;
 
         internal readonly ConfigEntry<bool> FirstPersonEnabled;
@@ -112,6 +113,9 @@ namespace Crc3d3.Enhance
                 new ConfigDescription(T("cfg.system.unlockFps")));
             MaxFps = file.Bind("System", "MaxFps", 0,
                 new ConfigDescription(T("cfg.system.maxFps"), new AcceptableValueRange<int>(0, 360)));
+            FpsTextScale = file.Bind("System", "FpsTextScale", 1f,
+                new ConfigDescription(T("cfg.system.fpsTextScale"),
+                    new AcceptableValueRange<float>(FpsCounterTweak.MinScale, FpsCounterTweak.MaxScale)));
             ShowFps = file.Bind("System", "ShowFps", true,
                 new ConfigDescription(T("cfg.system.showFps")));
 

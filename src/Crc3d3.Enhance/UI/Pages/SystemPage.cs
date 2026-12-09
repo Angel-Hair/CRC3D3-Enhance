@@ -13,7 +13,9 @@ namespace Crc3d3.Enhance
             page.Card(S.T("sys.card.general"))
                 .Toggle(S.T("sys.enabled.label"), S.T("sys.enabled.tip"), config.Enabled, value =>
                 {
-                    if (!value) page.Menu.FirstPerson.StopExternally("fps.stop.modOff");
+                    if (value) return;
+                    page.Menu.FirstPerson.StopExternally("fps.stop.modOff");
+                    FpsCounterTweak.Apply(config);
                 })
                 .Hint(S.T("sys.general.hint"));
 
@@ -31,6 +33,11 @@ namespace Crc3d3.Enhance
                     _ => FpsUnlocker.ApplyFromConfig(config))
                 .IntSlider(S.T("sys.maxFps.label"), S.T("sys.maxFps.tip"), 0, 360, config.MaxFps,
                     S.T("sys.maxFps.zero"), null, true)
+                .Slider(S.T("sys.fpsTextScale.label"), S.T("sys.fpsTextScale.tip"),
+                    FpsCounterTweak.MinScale, FpsCounterTweak.MaxScale, config.FpsTextScale, "0.00x", false,
+                    _ => FpsCounterTweak.Apply(config))
+                .ReadOnly(S.T("sys.fpsText.base"),
+                    FpsCounterTweak.BaseSize > 0f ? FpsCounterTweak.BaseSize.ToString("0.#") : "-")
                 .Toggle(S.T("sys.showFps.label"), S.T("sys.showFps.tip"), config.ShowFps)
                 .ReadOnly(S.T("sys.currentFps.label"), FpsMeter.Value.ToString())
                 .ReadOnly(S.T("sys.targetFrameRate.label"), Application.targetFrameRate.ToString())
@@ -48,11 +55,13 @@ namespace Crc3d3.Enhance
             {
                 config.UnlockFps.Value = false;
                 config.MaxFps.Value = 0;
+                config.FpsTextScale.Value = 1f;
                 config.ShowFps.Value = true;
                 config.UiScale.Value = 1.25f;
                 config.FontScale.Value = 1.25f;
                 config.SaveIfNeeded();
                 FpsUnlocker.ApplyFromConfig(config);
+                FpsCounterTweak.Apply(config);
                 page.Menu.SetStatus(S.T("sys.reset.done"));
             });
         }

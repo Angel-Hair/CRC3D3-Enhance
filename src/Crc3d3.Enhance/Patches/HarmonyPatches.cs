@@ -25,6 +25,9 @@ namespace Crc3d3.Enhance
             PatchSafe(typeof(PlayerMoveController), "Update", postfix: nameof(PlayerUpdatePostfix));
             PatchSafe(typeof(PlayerInput), "ProcessAutoMove", prefix: nameof(NoAutoMovePrefix), parameters: new[] { typeof(bool), typeof(bool) });
             PatchSafe(typeof(ApplicationConfigManager.System), "Apply", postfix: nameof(GameConfigAppliedPostfix));
+            PatchSafe(typeof(ApplicationConfigManager.Game), "Apply", postfix: nameof(GameFpsCounterPostfix));
+            // 游戏打开/关闭帧数显示时走 visible setter → Initialize；这是它被启用的唯一时刻。
+            PatchSafe(typeof(SystemFpsCounter), "Initialize", postfix: nameof(GameFpsCounterPostfix));
             log.LogInfo("Harmony patches installed.");
         }
 
@@ -103,6 +106,12 @@ namespace Crc3d3.Enhance
         {
             try { FpsUnlocker.ReapplyFromGame(); }
             catch (Exception exception) { Plugin.Log?.LogWarning("Fps reapply: " + exception.Message); }
+        }
+
+        private static void GameFpsCounterPostfix()
+        {
+            try { FpsCounterTweak.Apply(Plugin.Instance != null ? Plugin.Instance.ConfigModel : null); }
+            catch (Exception exception) { Plugin.Log?.LogWarning("Fps text: " + exception.Message); }
         }
 
         internal static void Dispose()
