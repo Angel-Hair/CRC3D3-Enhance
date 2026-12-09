@@ -23,7 +23,7 @@
 
 按键都可以在菜单的“快捷键”页修改。改键会保存到 `BepInEx\config\crc3d3.enhance.cfg`。
 
-### 两种视角的操作差别
+### 具体操作差别
 
 | 操作 | 普通模式 | 自由视角 |
 |---|---|---|
@@ -88,8 +88,7 @@ build\build.ps1             构建（-Pack 出 zip，-Deploy 部署到游戏）
 build\package.py            发行包组装与源码一致性校验
 tools\i18n_check.py         文案表校验
 dist\                       构造产物（DLL 入库，供 CI 打包）
-doc\镜头与移动.md            镜头、朝向、移动的实现约定与公式
-doc\开发笔记.md              逆向结论、踩坑记录、开发约定
+doc\                        项目文档
 ```
 
 ## 自行构建
