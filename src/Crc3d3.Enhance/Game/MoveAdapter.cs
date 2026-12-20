@@ -62,7 +62,10 @@ namespace Crc3d3.Enhance
             return direction.normalized * speed;
         }
 
-        /// <summary>自由视角：只沿身体前后，S 按倍率降速。</summary>
+        /// <summary>
+        /// 自由视角：W 沿身体前方、S 沿身体后方；S 按 BackwardSpeedScale 降速。
+        /// 游戏动画只有前进一套，后退仍沿用前进动画。
+        /// </summary>
         internal Vector3 BodyRelativeVector(Vector3 original, Vector2 input, float bodyYaw)
         {
             float magnitude = Mathf.Min(1f, Mathf.Abs(input.y));
@@ -72,7 +75,9 @@ namespace Crc3d3.Enhance
             if (speed < 0.001f) return Vector3.zero;
             if (input.y < 0f) speed *= Mathf.Clamp(_config.BackwardSpeedScale.Value, 0.1f, 1f);
 
-            return Quaternion.Euler(0f, bodyYaw, 0f) * Vector3.forward * (speed * magnitude);
+            Vector3 forward = Quaternion.Euler(0f, bodyYaw, 0f) * Vector3.forward;
+            if (input.y < 0f) forward = -forward;
+            return forward * (speed * magnitude);
         }
 
         internal static void WriteBody(Maid maid, float bodyYaw)
