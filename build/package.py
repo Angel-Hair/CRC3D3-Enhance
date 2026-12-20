@@ -65,7 +65,9 @@ def source_hash():
         digest.update(rel.encode('utf-8'))
         digest.update(b'\0')
         with open(full, 'rb') as handle:
-            digest.update(handle.read())
+            # 统一按 LF 计算哈希：仓库入库/CI 检出是 LF，Windows 工作区可能是 CRLF，
+            # 不能因为换行符让同一份源码在本地和 CI 算出不同的哈希。
+            digest.update(handle.read().replace(b'\r\n', b'\n'))
         digest.update(b'\0')
     return digest.hexdigest()
 
