@@ -9,6 +9,6 @@ namespace Crc3d3.Enhance
         /// 日志、插件列表、配置文件头都用它。界面标题另走 <see cref="S"/>。
         /// </summary>
         internal const string Name = "CRC3D3 Enhance";
-        internal const string Version = "0.7.0";
+        internal const string Version = "1.0.0";
     }
 }

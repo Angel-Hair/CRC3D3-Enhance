@@ -56,7 +56,7 @@ All keys can be rebound on the **Hotkeys** page. Bindings are saved to `BepInEx\
    ```
 
 3. Start the game. `BepInEx\LogOutput.log` should contain
-   `CRC3D3 Enhance 0.7.0 loaded` and `[I18N] language=...`.
+   `CRC3D3 Enhance 1.0.0 loaded` and `[I18N] language=...`.
 4. Press **F12** to open the menu.
 
 The archive only contains this plugin folder; no game file is overwritten.
@@ -130,7 +130,7 @@ Build the release archive:
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<game dir>' -Pack
-# -> crc3d3-enhance-0.7.0.zip
+# -> crc3d3-enhance-1.0.0.zip
 ```
 
 ## License
