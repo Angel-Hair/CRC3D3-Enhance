@@ -52,6 +52,7 @@ namespace Crc3d3.Enhance
 
         private readonly ModConfig _config;
         private readonly FirstPersonController _firstPerson;
+        private readonly GlobalStealthController _stealth;
         private readonly List<ModPage> _pages = new List<ModPage>();
         private readonly List<HotkeyBinding> _hotkeys = new List<HotkeyBinding>();
         private readonly Dictionary<object, float> _drafts = new Dictionary<object, float>();
@@ -76,15 +77,17 @@ namespace Crc3d3.Enhance
         internal ModStyle Style => _style;
         internal IReadOnlyList<HotkeyBinding> Hotkeys => _hotkeys;
         internal FirstPersonController FirstPerson => _firstPerson;
+        internal GlobalStealthController Stealth => _stealth;
         internal float BodyWidth { get; private set; }
 
         internal event Action Opened;
         internal event Action Closed;
 
-        internal SettingsMenu(ModConfig config, FirstPersonController firstPerson)
+        internal SettingsMenu(ModConfig config, FirstPersonController firstPerson, GlobalStealthController stealth)
         {
             _config = config;
             _firstPerson = firstPerson;
+            _stealth = stealth;
             _pages.Add(new SystemPage());
             _pages.Add(new HotkeyPage());
             _pages.Add(new FirstPersonPage());
@@ -96,6 +99,8 @@ namespace Crc3d3.Enhance
                 new Hotkey(KeyCode.V));
             RegisterHotkey("freelook", "hk.freeLook.label", "hk.freeLook.desc", config.FreeLookKey,
                 new Hotkey(KeyCode.B));
+            RegisterHotkey("stealth", "hk.stealth.label", "hk.stealth.desc", config.StealthKey,
+                new Hotkey(KeyCode.H));
         }
 
         private void RegisterHotkey(string id, string label, string description, ConfigEntry<string> entry,

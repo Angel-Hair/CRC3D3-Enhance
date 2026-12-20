@@ -2,8 +2,8 @@
 
 **English** · [简体中文](README.md)
 
-A quality-of-life mod for *カスタムロマンスシティ3D3 / Custom Romance City 3D3*: frame-rate unlock,
-first-person view and free look.
+A quality-of-life mod for *カスタムロマンスシティ3D3 / Custom Romance City 3D3* that adds
+frame-rate unlock, first-person view, free look and other improvements.
 
 ## Compatibility
 
@@ -11,27 +11,28 @@ first-person view and free look.
 |---|---|---|
 | Game | CRC3D3 (1.3.1) | [Game update patches](https://crc3d3.jp/update/) |
 | BepInEx | 5.4.23.2 or newer 5.4.x | [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) |
-| Plugin | 0.5.0 | - |
 
-## Features
+## Main features
 
 | Feature | What it does | Default key | Notes |
 |---|---|---|---|
 | Mod menu | One window for every setting and for rebinding hotkeys | F12 | - |
-| Frame-rate unlock | Removes the game's FPS cap | Toggle in the menu | The in-game FPS text size is adjustable and three digits no longer wrap |
-| First person | Toggles a first-person camera | V | Works while free-roaming and during sex scenes, including arm-in-arm and hand-holding; night battles need a manual toggle |
-| Force cursor | Temporarily releases or recaptures the mouse | Alt | Needed for command panels in night-battle first person |
-| Free look | In first person, decouples the camera from the body: A/D turns, W/S moves along the body | B | Only in first person |
+| Frame-rate unlock | Removes the game's FPS cap | Toggle in the mod menu | The in-game FPS text size is adjustable |
+| First person | Toggles a first-person camera | V | Works in the city during free roam and in night battles, including arm-in-arm and hand-holding; night battles start in free look |
+| Free look | In city first person, decouples the camera from the body: A/D turns, W/S moves along the body | B | City first person only |
+| Protagonist stealth | Hides or shows the protagonist's whole body (body, clothes, accessories, etc.) | H | Free roam and night battles |
 
-All keys can be rebound on the **Hotkeys** page. Bindings are stored in `BepInEx\config\crc3d3.enhance.cfg`.
+**Also, press ALT to force the mouse cursor out or back when the game has captured it.**
 
-### Normal vs. free look
+All keys can be rebound on the **Hotkeys** page. Bindings are saved to `BepInEx\config\crc3d3.enhance.cfg`.
+
+### Free look controls
 
 | Input | Normal | Free look |
 |---|---|---|
-| Mouse | Turns the camera, the body follows while moving | Turns the view only (limited by "Yaw limit") |
-| A/D | Strafes | Turns the body (speed is configurable) |
-| W/S | Along the camera | Along the body, S is slower |
+| Mouse | Turns the camera; the body follows while moving | Turns only the player camera |
+| A/D | Strafes the character left/right | Rotates the body (speed configurable) |
+| W/S | Along the camera direction | Along the body direction |
 | Recenter | Inactive | Active (must be enabled) |
 
 ## Installation
@@ -55,7 +56,7 @@ All keys can be rebound on the **Hotkeys** page. Bindings are stored in `BepInEx
    ```
 
 3. Start the game. `BepInEx\LogOutput.log` should contain
-   `CRC3D3 Enhance 0.5.0 loaded` and `[I18N] language=...`.
+   `CRC3D3 Enhance 0.6.1 loaded` and `[I18N] language=...`.
 4. Press **F12** to open the menu.
 
 The archive only contains this plugin folder; no game file is overwritten.
@@ -64,19 +65,19 @@ The archive only contains this plugin folder; no game file is overwritten.
 
 Delete `BepInEx/plugins/Crc3d3.Enhance/`. Nothing in the game installation is modified.
 
-## Known issues
+## Known issues and notes
 
-- The game only has a forward walk animation — no strafing or backwards motion: normal-mode A/D,
-  free-look turning in place and backwards movement with S all reuse the forward animation (lower
-  "Backward speed" to make it less obvious).
-- The first-person camera follows the game's native head bone, so the head bob from walking/running
-  is preserved.
-- First person only works while free-roaming in the city and during the main phase of night battles.
-  Story/ADV scenes, photo mode, minigames and the native `FPSCamera` take the camera back, and the
-  mod exits. Night battles need a manual toggle; changing positions keeps first person active.
+- The game only has a forward walk animation — no strafing or backwards motion: normal-mode A/D
+  strafing, free-look turning in place and backwards movement with S all reuse the forward animation
+  (lower "Backward speed" to make it less obvious).
+- The default first-person camera position follows the game's native head bone, preserving head bob
+  from walking/running (except for the night-battle fixed camera).
+- First person only works during city free roam and the night-battle main phase. First person exits
+  automatically while story ADV, photo mode, minigames or the native `FPSCamera` hold the camera;
+  night battles need a manual V press, and changing positions keeps first person active.
 - During night battles the mod takes over mouse input while first person is active and restores it
   afterwards.
-- The mod never touches save files or the game's own `config.cfg`; it only writes
+- The mod never modifies save files or the game's `config.cfg`; it only writes
   `BepInEx\config\crc3d3.enhance.cfg`.
 
 ## Layout
@@ -91,14 +92,17 @@ src\Crc3d3.Enhance\
   UI\SettingsMenu.cs        Settings window
   Game\ViewRig.cs           Camera yaw vs. body yaw model
   Game\MoveAdapter.cs       Movement direction and turning
-  Game\FirstPersonController.cs  Sessions, camera pose, hiding and clipping
+  Game\FirstPersonController.cs  Sessions, camera pose and the night-battle fixed camera
+  Game\RomanceViewRig.cs        Base pose and relative-offset model for night-battle first person
+  Game\ProtagonistVisibility.cs   The single writer for protagonist renderer visibility
+  Game\GlobalStealthController.cs Global protagonist stealth (H)
   Game\FpsDriver.cs         Frame-start update (execution order -10000)
   Patches\HarmonyPatches.cs Harmony patches
 build\build.ps1             Build (-Pack for the zip, -Deploy into the game)
 build\package.py            Release assembly and source/DLL consistency check
 tools\i18n_check.py         String-table checker
 dist\                       Build output (DLLs committed, used by CI to package)
-doc\                        Design notes (Chinese only)
+doc\                        Project documentation
 ```
 
 ## Building
@@ -125,7 +129,7 @@ Build the release archive:
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<game dir>' -Pack
-# -> crc3d3-enhance-0.5.0.zip
+# -> crc3d3-enhance-0.6.1.zip
 ```
 
 ## License

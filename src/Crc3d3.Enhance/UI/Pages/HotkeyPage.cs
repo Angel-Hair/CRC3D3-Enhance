@@ -20,7 +20,8 @@ namespace Crc3d3.Enhance
                 .Hint(S.T("menu.hotkey.note1"))
                 .Hint(S.T("menu.hotkey.note2"))
                 .Hint(S.T("menu.hotkey.note3"))
-                .Hint(S.T("menu.hotkey.note4"));
+                .Hint(S.T("menu.hotkey.note4"))
+                .Hint(S.T("menu.hotkey.note5"));
 
             page.Action(S.T("menu.hotkey.restore"), () =>
             {

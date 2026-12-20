@@ -14,6 +14,8 @@ namespace Crc3d3.Enhance
         internal ModConfig ConfigModel;
         internal SettingsMenu Menu;
         internal FirstPersonController FirstPerson;
+        internal GlobalStealthController Stealth;
+        internal ProtagonistVisibility Visibility;
 
         private void Awake()
         {
@@ -23,8 +25,10 @@ namespace Crc3d3.Enhance
             {
                 ConfigModel = new ModConfig(Config);
                 FpsUnlocker.Initialize();
+                Visibility = new ProtagonistVisibility();
                 FirstPerson = new FirstPersonController(ConfigModel);
-                Menu = new SettingsMenu(ConfigModel, FirstPerson);
+                Stealth = new GlobalStealthController(ConfigModel);
+                Menu = new SettingsMenu(ConfigModel, FirstPerson, Stealth);
 
                 var driver = new GameObject("Crc3d3Enhance.Driver");
                 driver.hideFlags = HideFlags.HideAndDontSave;
@@ -59,11 +63,15 @@ namespace Crc3d3.Enhance
                 FpsCounterTweak.Tick(ConfigModel);
                 CursorForce.Tick(ConfigModel);
                 FirstPerson?.Tick(Time.deltaTime);
+                Stealth?.Tick();
+                SyncVisibility(false);
             }
             catch (Exception exception)
             {
                 Log?.LogError(exception);
                 try { FirstPerson?.StopExternally("fps.stop.updateFailed", false); } catch { }
+                try { Stealth?.StopExternally("updateFailed"); } catch { }
+                try { SyncVisibility(true); } catch { }
             }
         }
 
@@ -79,6 +87,8 @@ namespace Crc3d3.Enhance
             {
                 Menu?.Close();
                 FirstPerson?.StopExternally("fps.stop.sceneChanged", false);
+                Stealth?.StopExternally("sceneChanged");
+                SyncVisibility(true);
                 FpsCounterTweak.Apply(ConfigModel);
             }
             catch (Exception exception) { Log?.LogError(exception); }
@@ -90,6 +100,8 @@ namespace Crc3d3.Enhance
             {
                 SceneManager.activeSceneChanged -= OnSceneChanged;
                 FirstPerson?.StopExternally("fps.stop.pluginUnload");
+                Stealth?.StopExternally("pluginUnload");
+                Visibility?.RestoreAll();
                 Menu?.Dispose();
                 HarmonyPatches.Dispose();
                 FpsUnlocker.Restore();
@@ -97,6 +109,40 @@ namespace Crc3d3.Enhance
                 CursorForce.Restore();
             }
             catch (Exception exception) { Log?.LogError(exception); }
+        }
+
+        /// <summary>
+        /// 把第一人称与该帧的隐身请求汇总到唯一的主角可见性服务。
+        /// 在城市自由活动 / 夜战之外由各自的控制器自动撤销来源，这里只做同步。
+        /// </summary>
+        internal void SyncVisibility(bool force)
+        {
+            ProtagonistVisibility visibility = Visibility;
+            if (visibility == null) return;
+
+            FirstPersonController fp = FirstPerson;
+            GlobalStealthController stealth = Stealth;
+            Maid fpsMaid = fp != null ? fp.VisibilityTarget : null;
+            Maid stealthMaid = stealth != null ? stealth.TargetMaid : null;
+            if (fpsMaid == null && stealthMaid == null)
+            {
+                visibility.Sync(null, ProtagonistVisibility.Sources.None, force);
+                return;
+            }
+
+            Maid target = fpsMaid ?? stealthMaid;
+            ProtagonistVisibility.Sources sources = ProtagonistVisibility.Sources.None;
+            if (fpsMaid != null)
+            {
+                if (fp.HeadHideRequested) sources |= ProtagonistVisibility.Sources.Head;
+                if (fp.WholeBodyHideRequested) sources |= ProtagonistVisibility.Sources.WholeBody;
+                if (fp.FixedCameraHideRequested) sources |= ProtagonistVisibility.Sources.FixedCamera;
+            }
+            if (stealth != null && stealth.IsActive && stealthMaid != null &&
+                (fpsMaid == null || fpsMaid == stealthMaid))
+                sources |= ProtagonistVisibility.Sources.GlobalStealth;
+
+            visibility.Sync(target, sources, force);
         }
     }
 }

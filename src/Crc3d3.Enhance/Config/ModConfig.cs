@@ -10,7 +10,7 @@ namespace Crc3d3.Enhance
     internal sealed class ModConfig
     {
         /// <summary>当前配置结构版本，用于一次性迁移。改结构时 +1。</summary>
-        private const int CurrentRevision = 2;
+        private const int CurrentRevision = 3;
 
         /// <summary>旧插件标识，仅用于一次性迁移配置。</summary>
         private const string LegacyGuid = "crc3d3.modmenu";
@@ -21,6 +21,7 @@ namespace Crc3d3.Enhance
         internal readonly ConfigEntry<string> Language;
         internal readonly ConfigEntry<string> MenuKey;
         internal readonly ConfigEntry<string> CursorKey;
+        internal readonly ConfigEntry<string> StealthKey;
         internal readonly ConfigEntry<float> UiScale;
         internal readonly ConfigEntry<float> FontScale;
         internal readonly ConfigEntry<int> ScaleMigration;
@@ -52,16 +53,17 @@ namespace Crc3d3.Enhance
         internal readonly ConfigEntry<float> Fov;
         internal readonly ConfigEntry<float> Sensitivity;
         internal readonly ConfigEntry<float> NearClip;
-        internal readonly ConfigEntry<bool> RomanceFreeLook;
         internal readonly ConfigEntry<bool> Debug;
 
         internal Hotkey MenuHotkey => _menuHotkey.Get(MenuKey.Value, UnityEngine.KeyCode.F12);
         internal Hotkey CursorHotkey => _cursorHotkey.Get(CursorKey.Value, UnityEngine.KeyCode.LeftAlt);
+        internal Hotkey StealthHotkey => _stealthHotkey.Get(StealthKey.Value, UnityEngine.KeyCode.H);
         internal Hotkey ToggleHotkey => _toggleHotkey.Get(ToggleKey.Value, UnityEngine.KeyCode.V);
         internal Hotkey FreeLookHotkey => _freeLookHotkey.Get(FreeLookKey.Value, UnityEngine.KeyCode.B);
 
         private readonly HotkeyCache _menuHotkey = new HotkeyCache();
         private readonly HotkeyCache _cursorHotkey = new HotkeyCache();
+        private readonly HotkeyCache _stealthHotkey = new HotkeyCache();
         private readonly HotkeyCache _toggleHotkey = new HotkeyCache();
         private readonly HotkeyCache _freeLookHotkey = new HotkeyCache();
 
@@ -104,6 +106,8 @@ namespace Crc3d3.Enhance
                 new ConfigDescription(T("cfg.general.menuKey")));
             CursorKey = file.Bind("General", "CursorKey", "LeftAlt",
                 new ConfigDescription(T("cfg.general.cursorKey")));
+            StealthKey = file.Bind("General", "StealthKey", "H",
+                new ConfigDescription(T("cfg.general.stealthKey")));
             UiScale = file.Bind("General", "UiScale", 1.25f,
                 new ConfigDescription(T("cfg.general.uiScale"), new AcceptableValueRange<float>(0.8f, 1.5f)));
             FontScale = file.Bind("General", "FontScale", 1.25f,
@@ -165,8 +169,6 @@ namespace Crc3d3.Enhance
                 new ConfigDescription(T("cfg.fp.sensitivity"), new AcceptableValueRange<float>(0.1f, 5f)));
             NearClip = file.Bind("FirstPerson", "NearClip", 0.05f,
                 new ConfigDescription(T("cfg.fp.nearClip"), new AcceptableValueRange<float>(0.01f, 0.2f)));
-            RomanceFreeLook = file.Bind("FirstPerson", "RomanceFreeLook", true,
-                new ConfigDescription(T("cfg.fp.romanceFreeLook")));
             Debug = file.Bind("General", "Debug", false,
                 new ConfigDescription(T("cfg.general.debug")));
 
@@ -209,6 +211,8 @@ namespace Crc3d3.Enhance
         /// 一次性迁移。只改仍是旧默认值的项，用户自己改过的配置不动。
         /// rev 1：自由视角键从鼠标左键改为 B（左键归还游戏，夜战推进对话不再被吞）。
         /// rev 2：删掉「夜战自动进入第一人称」，配置里残留的键一并清掉。
+        /// rev 3：夜战第一人称默认自由视角，删除废弃的「夜战允许自由视角」开关，并清理残留的
+        /// 「夜战自动进入第一人称」旧键。
         /// </summary>
         private void Migrate()
         {
@@ -217,6 +221,11 @@ namespace Crc3d3.Enhance
             int revision = ConfigRevision.Value;
             if (revision < 1 && IsLegacyFreeLookKey(FreeLookKey.Value)) FreeLookKey.Value = "B";
             if (revision < 2) RemoveLegacyKey("FirstPerson", "RomanceAutoEnter");
+            if (revision < 3)
+            {
+                RemoveLegacyKey("FirstPerson", "RomanceAutoEnter");
+                RemoveLegacyKey("FirstPerson", "RomanceFreeLook");
+            }
 
             ConfigRevision.Value = CurrentRevision;
             try { Source.Save(); } catch { }

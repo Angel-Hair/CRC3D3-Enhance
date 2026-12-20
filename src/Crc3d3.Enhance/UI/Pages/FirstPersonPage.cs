@@ -14,11 +14,12 @@ namespace Crc3d3.Enhance
                 .ReadOnly(S.T("fp.status.current"), fps.StatusText)
                 .ReadOnly(S.T("fp.diag.city"), fps.CityDiagnostic)
                 .ReadOnly(S.T("fp.diag.romance"), fps.RomanceDiagnostic)
-                .ReadOnly(S.T("fp.view.mode"),
-                    fps.FreeLookActive ? S.T("fp.view.mode.free") : S.T("fp.view.mode.normal"))
+                .ReadOnly(S.T("fp.view.mode"), fps.ViewModeText)
                 .ReadOnly(S.T("fp.toggleKey.label"), config.ToggleHotkey.DisplayName())
                 .ReadOnly(S.T("fp.freeLookKey.label"), config.FreeLookHotkey.DisplayName())
-                .Button(S.T("fp.freeLook.button.label"), S.T("fp.freeLook.button.tip"), S.T("fp.button.switch"),
+                .ReadOnly(S.T("fp.stealthKey.label"), config.StealthHotkey.DisplayName())
+                .ReadOnly(S.T("fp.stealth.state.label"), page.Menu.Stealth.StatusText)
+                .Button(fps.ToggleViewLabel, fps.ToggleViewTip, S.T("fp.button.switch"),
                     () => fps.ToggleFreeLookFromMenu())
                 .Hint(S.T("fp.hint.normalVsFree"))
                 .Toggle(S.T("fp.enabled.label"), S.T("fp.enabled.tip"), config.FirstPersonEnabled, value =>
@@ -58,7 +59,6 @@ namespace Crc3d3.Enhance
                     config.BodySkinHidePercent, "0%", true);
 
             page.Card(S.T("fp.card.romance"))
-                .Toggle(S.T("fp.romanceFreeLook.label"), S.T("fp.romanceFreeLook.tip"), config.RomanceFreeLook)
                 .Hint(S.T("fp.romance.hint"));
 
             page.Card(S.T("fp.card.debug"))
@@ -85,7 +85,6 @@ namespace Crc3d3.Enhance
                 config.Fov.Value = 0f;
                 config.Sensitivity.Value = 1f;
                 config.NearClip.Value = 0.05f;
-                config.RomanceFreeLook.Value = true;
                 config.SaveIfNeeded();
                 fps.RefreshHideMode();
                 page.Menu.SetStatus(S.T("fp.reset.done"));

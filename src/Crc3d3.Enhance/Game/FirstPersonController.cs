@@ -18,7 +18,6 @@ namespace Crc3d3.Enhance
         internal static FirstPersonController Instance { get; private set; }
 
         private readonly ModConfig _config;
-        private readonly HeadVisibility _headVisibility = new HeadVisibility();
         private readonly BodySkinCut _bodySkinCut = new BodySkinCut();
         private readonly ViewRig _rig = new ViewRig();
         private readonly MoveAdapter _move;
@@ -42,11 +41,9 @@ namespace Crc3d3.Enhance
 
         private float _headToEyeY;
 
-        // 夜战不积分类似 yaw/pitch，只在头部局部坐标上叠加偏移
-        private float _romanceYawOffset;
-        private float _romancePitchOffset;
-        private bool _romanceFreeLook;
-        private float _romanceIdle;
+        // 夜战第一人称：基准位姿（跟头或冻结）+ 相对偏移；固定机位只冻结基准
+        private readonly RomanceViewRig _romanceView = new RomanceViewRig();
+        private bool _romanceFixed;
 
         private float _savedFov;
         private bool _nearClipWasEnabled;
@@ -88,7 +85,29 @@ namespace Crc3d3.Enhance
             _romanceOk ? S.T("fps.diag.available") : ReasonText(_romanceReason, "fps.diag.notChecked");
 
         internal bool FreeLookActive =>
-            _active && (_mode == Mode.City ? _rig.FreeLook : _romanceFreeLook);
+            _active && (_mode == Mode.City ? _rig.FreeLook : _mode == Mode.Romance && !_romanceFixed);
+
+        internal Maid VisibilityTarget => _active ? _maid : null;
+        internal bool HeadHideRequested => _active && _config.HideMode.Value == 0;
+        internal bool WholeBodyHideRequested => _active && _config.HideMode.Value == 1;
+        internal bool FixedCameraHideRequested => _active && _mode == Mode.Romance && _romanceFixed;
+
+        internal string ViewModeText
+        {
+            get
+            {
+                if (!_active) return S.T("fp.view.mode.normal");
+                if (_mode == Mode.City)
+                    return _rig.FreeLook ? S.T("fp.view.mode.free") : S.T("fp.view.mode.normal");
+                return _romanceFixed ? S.T("fp.view.mode.fixed") : S.T("fp.view.mode.free");
+            }
+        }
+
+        internal string ToggleViewLabel =>
+            _active && _mode == Mode.Romance ? S.T("fp.fixed.button.label") : S.T("fp.freeLook.button.label");
+
+        internal string ToggleViewTip =>
+            _active && _mode == Mode.Romance ? S.T("fp.fixed.button.tip") : S.T("fp.freeLook.button.tip");
 
         internal string StatusText
         {
@@ -101,8 +120,10 @@ namespace Crc3d3.Enhance
                     string mode = _mode == Mode.City
                         ? S.T("fps.status.cityName")
                         : S.T("fps.status.romanceName");
-                    string look = FreeLookActive ? S.T("fps.status.freeLook") : string.Empty;
-                    string recenter = _recentering ? S.T("fps.status.recenter") : string.Empty;
+                    string look = _mode == Mode.Romance && _romanceFixed
+                        ? S.T("fps.status.fixedCamera")
+                        : FreeLookActive ? S.T("fps.status.freeLook") : string.Empty;
+                    string recenter = _mode == Mode.City && _recentering ? S.T("fps.status.recenter") : string.Empty;
                     return mode + S.T("fps.status.active") + look + recenter;
                 }
                 if (_lastStopReason.IsSet)
@@ -229,7 +250,7 @@ namespace Crc3d3.Enhance
             if (lookToggle && _active)
             {
                 if (_mode == Mode.City) ToggleCityFreeLook();
-                else if (_mode == Mode.Romance) ToggleRomanceFreeLook();
+                else if (_mode == Mode.Romance) ToggleRomanceFixedCamera();
             }
 
             if (sessionToggle)
@@ -282,7 +303,7 @@ namespace Crc3d3.Enhance
                         StartRomance(current);
                         return;
                     }
-                    UpdateRomance(deltaTime);
+                    UpdateRomance();
                 }
                 return;
             }
@@ -414,6 +435,7 @@ namespace Crc3d3.Enhance
                 _idleBodyYaw = _rig.BodyYaw;
                 _wasMoving = false;
                 _recentering = false;
+                _romanceFixed = false;
 
                 _headToEyeY = _head != null
                     ? EyeHeightWorld() - (_head.position.y - _maid.transform.position.y)
@@ -427,8 +449,6 @@ namespace Crc3d3.Enhance
                 _nearClipCaptured = true;
 
                 SaveAndTakeCursor(!_menuOpen);
-                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
-                catch (Exception headException) { Plugin.Log?.LogWarning("[FPS] city head hide failed: " + headException.Message); }
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
@@ -465,11 +485,9 @@ namespace Crc3d3.Enhance
                 _fieldRotation = _main.transform.rotation;
                 _hasFieldPose = true;
 
-                _romanceFreeLook = false;
-                _romanceIdle = 0f;
+                _romanceFixed = false;
+                _romanceView.Reset();
                 _recentering = false;
-                _romanceYawOffset = 0f;
-                _romancePitchOffset = 0f;
 
                 _savedFov = _lens.fieldOfView;
                 _nearClipWasEnabled = _main.isNearClipUpdateEnabled;
@@ -481,8 +499,6 @@ namespace Crc3d3.Enhance
                 // 夜战第一人称也接管鼠标：命令面板要用的鼠标交给 Alt 临时呼出。
                 SaveAndTakeCursor(!_menuOpen);
 
-                try { _headVisibility.Start(_body, _head, _maid, _config.HideMode.Value); }
-                catch (Exception headException) { Plugin.Log?.LogWarning("[FPS] romance head hide failed: " + headException.Message); }
                 ApplyBodySkinCut();
                 _active = true;
                 _graceUntil = Time.unscaledTime + 0.3f;
@@ -519,8 +535,6 @@ namespace Crc3d3.Enhance
             if (Time.unscaledTime >= _nextRefresh)
             {
                 _nextRefresh = Time.unscaledTime + 0.15f;
-                try { _headVisibility.Refresh(_maid); }
-                catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] city head hide refresh failed: " + exception.Message); }
                 RefreshBodySkinCut();
             }
         }
@@ -596,90 +610,44 @@ namespace Crc3d3.Enhance
 
         // ------------------------------------------------------------------ 夜战
 
-        private void UpdateRomance(float deltaTime)
+        private void UpdateRomance()
         {
             if (_maid == null) { StopInternal(true, new Reason("fps.stop.romanceActorLost"), false); return; }
             RefreshRomanceBones();
-            if (_body == null || _head == null) { StopInternal(true, new Reason("fps.stop.romanceActorLost"), false); return; }
-
-            if (!_config.RomanceFreeLook.Value && _romanceFreeLook)
+            if (!_romanceFixed && (_body == null || _head == null))
             {
-                SetRomanceFreeLook(false);
+                StopInternal(true, new Reason("fps.stop.romanceActorLost"), false);
+                return;
             }
 
-            if (_romanceFreeLook)
+            bool canLook = !_menuOpen && Cursor.lockState == CursorLockMode.Locked && GameProbe.IsGameFocused;
+            if (canLook && ReadLook(out float dx, out float dy))
             {
-                bool looking = false;
-                if (!_menuOpen && Cursor.lockState == CursorLockMode.Locked && GameProbe.IsGameFocused)
-                {
-                    float dx = InputUtility.NInput.GetAxis("Mouse X");
-                    float dy = InputUtility.NInput.GetAxis("Mouse Y");
-                    if (float.IsFinite(dx) && float.IsFinite(dy) &&
-                        (Mathf.Abs(dx) > 0.0001f || Mathf.Abs(dy) > 0.0001f))
-                    {
-                        float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) *
-                                      _config.Sensitivity.Value;
-                        float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) *
-                                      _config.Sensitivity.Value;
-                        _romanceYawOffset += dx * sensX;
-                        _romancePitchOffset -= dy * sensY;
-                        _romanceIdle = 0f;
-                        looking = true;
-                    }
-                }
-
-                if (!_config.FullFreeLook.Value)
-                {
-                    float limit = Mathf.Clamp(_config.YawLimit.Value, 0f, 180f);
-                    _romanceYawOffset = Mathf.Clamp(_romanceYawOffset, -limit, limit);
-                }
-                _romancePitchOffset = Mathf.Clamp(_romancePitchOffset,
-                    -Mathf.Clamp(_config.PitchUpLimit.Value, 0f, 85f),
-                    Mathf.Clamp(_config.PitchDownLimit.Value, 0f, 85f));
-
-                if (!looking) _romanceIdle += deltaTime;
-                UpdateRomanceRecenter(deltaTime);
+                ApplySensitivity(out float sensX, out float sensY);
+                _romanceView.AddLook(dx * sensX, -dy * sensY);
             }
-            else
-            {
-                _recentering = false;
-            }
+            _romanceView.ClampOffsets(_config.FullFreeLook.Value, _config.YawLimit.Value,
+                _config.PitchUpLimit.Value, _config.PitchDownLimit.Value);
 
             if (Time.unscaledTime >= _nextRefresh)
             {
                 _nextRefresh = Time.unscaledTime + 0.15f;
-                try { _headVisibility.Refresh(_maid); }
-                catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] romance head hide refresh failed: " + exception.Message); }
                 RefreshBodySkinCut();
             }
         }
 
-        private void UpdateRomanceRecenter(float deltaTime)
+        private static bool ReadLook(out float dx, out float dy)
         {
-            if (!_config.Recenter.Value || _menuOpen)
-            {
-                _recentering = false;
-                return;
-            }
-            if (_romanceIdle < Mathf.Max(0f, _config.RecenterDelay.Value))
-            {
-                _recentering = false;
-                return;
-            }
+            dx = InputUtility.NInput.GetAxis("Mouse X");
+            dy = InputUtility.NInput.GetAxis("Mouse Y");
+            return float.IsFinite(dx) && float.IsFinite(dy) &&
+                   (Mathf.Abs(dx) > 0.0001f || Mathf.Abs(dy) > 0.0001f);
+        }
 
-            float step = Mathf.Max(10f, _config.RecenterSpeed.Value) * deltaTime;
-            _romanceYawOffset = Mathf.MoveTowards(_romanceYawOffset, 0f, step);
-            if (_config.RecenterPitch.Value)
-                _romancePitchOffset = Mathf.MoveTowards(_romancePitchOffset, 0f, step);
-
-            bool done = Mathf.Abs(_romanceYawOffset) < 0.5f &&
-                        (!_config.RecenterPitch.Value || Mathf.Abs(_romancePitchOffset) < 0.5f);
-            if (done)
-            {
-                _romanceYawOffset = 0f;
-                if (_config.RecenterPitch.Value) _romancePitchOffset = 0f;
-            }
-            _recentering = !done;
+        private void ApplySensitivity(out float sensX, out float sensY)
+        {
+            sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) * _config.Sensitivity.Value;
+            sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) * _config.Sensitivity.Value;
         }
 
         // ------------------------------------------------------------------ 自由视角切换
@@ -692,7 +660,7 @@ namespace Crc3d3.Enhance
                 return;
             }
             if (_mode == Mode.City) ToggleCityFreeLook();
-            else if (_mode == Mode.Romance) ToggleRomanceFreeLook();
+            else if (_mode == Mode.Romance) ToggleRomanceFixedCamera();
         }
 
         private void ToggleCityFreeLook()
@@ -714,26 +682,26 @@ namespace Crc3d3.Enhance
             if (_debug) Plugin.Log?.LogInfo("[FPS] city free-look=" + enable);
         }
 
-        private void ToggleRomanceFreeLook()
+        private void ToggleRomanceFixedCamera()
         {
             if (!_active || _mode != Mode.Romance) return;
-            if (!_config.RomanceFreeLook.Value)
-            {
-                _status = new Reason("fps.status.romanceFreeDisabled");
-                return;
-            }
-            SetRomanceFreeLook(!_romanceFreeLook);
-            _status = new Reason(_romanceFreeLook ? "fps.status.romanceFree" : "fps.status.startRomance");
+            SetRomanceFixed(!_romanceFixed);
         }
 
-        private void SetRomanceFreeLook(bool enable)
+        private void SetRomanceFixed(bool enable)
         {
-            if (enable == _romanceFreeLook) return;
-            _romanceFreeLook = enable;
-            _romanceIdle = 0f;
-            _recentering = false;
-            _romanceYawOffset = 0f;
-            _romancePitchOffset = 0f;
+            if (enable == _romanceFixed) return;
+            if (enable)
+            {
+                if (_main == null || !_romanceView.HasBase) return;
+                _romanceFixed = true;
+            }
+            else
+            {
+                _romanceFixed = false;
+            }
+            Plugin.Instance?.SyncVisibility(true);
+            if (_debug) Plugin.Log?.LogInfo("[FPS] romance fixed camera=" + enable);
         }
 
         // ------------------------------------------------------------------ 相机位姿
@@ -785,6 +753,13 @@ namespace Crc3d3.Enhance
 
         private void PresentRomance()
         {
+            if (_romanceFixed)
+            {
+                if (!_romanceView.HasBase) return;
+                _main.transform.SetPositionAndRotation(_romanceView.BasePosition, _romanceView.Rotation);
+                return;
+            }
+
             if (_head == null) return;
             Vector3 eye = _head.position;
             if (_eyeL != null && _eyeR != null) eye = (_eyeL.position + _eyeR.position) * 0.5f;
@@ -801,8 +776,8 @@ namespace Crc3d3.Enhance
             Vector3 position = eye + right * _config.OffsetX.Value + up * _config.OffsetY.Value +
                                forward * _config.OffsetZ.Value;
             Quaternion baseRotation = Quaternion.LookRotation(forward, up);
-            Quaternion rotation = baseRotation * Quaternion.Euler(_romancePitchOffset, _romanceYawOffset, 0f);
-            _main.transform.SetPositionAndRotation(position, rotation);
+            _romanceView.SetBase(position, baseRotation);
+            _main.transform.SetPositionAndRotation(_romanceView.BasePosition, _romanceView.Rotation);
         }
 
         /// <summary>
@@ -815,6 +790,14 @@ namespace Crc3d3.Enhance
             {
                 TBody body = _maid != null ? _maid.body0 : null;
                 if (body == null) return;
+                if (!ReferenceEquals(_body, body))
+                {
+                    _body = body;
+                    _head = body.trsHead;
+                    _eyeL = body.trsEyeL;
+                    _eyeR = body.trsEyeR;
+                    return;
+                }
                 _body = body;
                 if (_head == null) _head = body.trsHead;
                 if (_eyeL == null) _eyeL = body.trsEyeL;
@@ -829,8 +812,8 @@ namespace Crc3d3.Enhance
         {
             try
             {
-                if (_active && _maid != null) _headVisibility.SetMode(_config.HideMode.Value, _maid);
                 ApplyBodySkinCut();
+                Plugin.Instance?.SyncVisibility(true);
             }
             catch (Exception exception)
             {
@@ -916,7 +899,8 @@ namespace Crc3d3.Enhance
             _active = false;
             _mode = Mode.None;
             _rig.SetFreeLook(false);
-            _romanceFreeLook = false;
+            _romanceFixed = false;
+            _romanceView.Reset();
             _recentering = false;
 
             if (restoreCursor) RestoreCursor(stopMode == Mode.City);
@@ -938,8 +922,6 @@ namespace Crc3d3.Enhance
             }
             _nearClipCaptured = false;
             _bodySkinCut.Restore();
-            try { _headVisibility.Stop(); }
-            catch (Exception exception) { Plugin.Log?.LogWarning("[FPS] restore head visibility failed: " + exception.Message); }
             _maid = null;
             _body = null;
             _head = null;
@@ -952,6 +934,7 @@ namespace Crc3d3.Enhance
             _ownsCursor = false;
             _menuReleasedCursor = false;
             _rig.Reset(0f);
+            Plugin.Instance?.SyncVisibility(true);
             if (wasActive)
             {
                 _status = reason;
