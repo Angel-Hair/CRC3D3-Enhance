@@ -8,7 +8,7 @@
 
 | 项 | 版本 | 相关 |
 |---|---|---|
-| 游戏 | CRC3D3（1.3.1） | [游戏更新补丁地址](https://crc3d3.jp/update/) |
+| 游戏 | CRC3D3（1.4.6） | [游戏更新补丁地址](https://crc3d3.jp/update/) |
 | BepInEx | 5.4.23.2 起（更新的 5.4.x 均可） | [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) |
 
 ## 主要功能简介

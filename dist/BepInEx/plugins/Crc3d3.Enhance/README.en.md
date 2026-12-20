@@ -9,7 +9,7 @@ frame-rate unlock, first-person view, free look and other improvements.
 
 | Item | Version | Link |
 |---|---|---|
-| Game | CRC3D3 (1.3.1) | [Game update patches](https://crc3d3.jp/update/) |
+| Game | CRC3D3 (1.4.6) | [Game update patches](https://crc3d3.jp/update/) |
 | BepInEx | 5.4.23.2 or newer 5.4.x | [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) |
 
 ## Main features
