@@ -396,5 +396,35 @@ namespace Crc3d3.Enhance
             });
             return this;
         }
+
+        /// <summary>并排两个按钮，各占一半宽度。</summary>
+        internal PageBuilder ButtonRow(string firstLabel, string firstTooltip, Action firstOnClick,
+            string secondLabel, string secondTooltip, Action secondOnClick)
+        {
+            float gap = _style.Unit(10f);
+            float width = Mathf.Max(80f, (_rowWidth - gap) * 0.5f);
+            float height = _style.ButtonHeight;
+            Rect row = RowRect(height);
+            _pending.Add(() =>
+            {
+                Rect first = new Rect(row.x, row.y, width, height);
+                Rect second = new Rect(row.x + width + gap, row.y, width, height);
+                if (GUI.Button(first, Content(firstLabel, firstTooltip), _style.Button)) firstOnClick?.Invoke();
+                if (GUI.Button(second, Content(secondLabel, secondTooltip), _style.Button)) secondOnClick?.Invoke();
+            });
+            return this;
+        }
+
+        /// <summary>整行正文段落（自动换行）。</summary>
+        internal PageBuilder Paragraph(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return this;
+            Grid grid = EnsureGrid();
+            GUIContent content = Content(text, null);
+            float height = _style.TextHeight(_style.Body, content, grid.Width);
+            Rect row = RowRect(height + _style.Unit(4f));
+            _pending.Add(() => GUI.Label(new Rect(row.x, row.y, grid.Width, height), content, _style.Body));
+            return this;
+        }
     }
 }

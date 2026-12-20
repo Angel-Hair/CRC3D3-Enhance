@@ -60,6 +60,7 @@ namespace Crc3d3.Enhance
         internal Texture2D Circle;
         internal Texture2D Thumb;
         internal Texture2D White;
+        internal Texture2D AlertBadge;
 
         internal float Unit(float value) => value * Mathf.Max(0.1f, _ui);
         internal int Px(float value) => Mathf.RoundToInt(value * Mathf.Max(0.1f, _ui));
@@ -137,6 +138,7 @@ namespace Crc3d3.Enhance
             Circle = Track(TextureFactory.Circle(64, Color.white));
             Thumb = Track(TextureFactory.Circle(32, Theme.Text));
             White = Track(TextureFactory.Solid(Color.white));
+            AlertBadge = Track(TextureFactory.AlertBadge(64));
 
             Skin = UnityEngine.Object.Instantiate(template);
 
@@ -372,6 +374,16 @@ namespace Crc3d3.Enhance
             Paint(new Rect(rect.x, rect.y, rect.width, 1f), color);
         }
 
+        internal void DrawAlertBadge(Rect rect, Color color)
+        {
+            if (!CanDraw) return;
+            if (AlertBadge == null || rect.width <= 0f || rect.height <= 0f) return;
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, AlertBadge, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+        }
+
         internal void DrawSectionMark(Rect row, float height)
         {
             Paint(new Rect(row.x, row.y + Unit(5f), Unit(3f), Mathf.Max(Unit(8f), height - Unit(12f))), Theme.Accent);
@@ -475,6 +487,7 @@ namespace Crc3d3.Enhance
             Circle = null;
             Thumb = null;
             White = null;
+            AlertBadge = null;
             _anim.Clear();
         }
 

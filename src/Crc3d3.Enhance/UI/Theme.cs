@@ -39,6 +39,8 @@ namespace Crc3d3.Enhance
         internal const float FooterHeight    = 52f;
         internal const float SidebarWidth    = 236f;
         internal const float PageTitleHeight = 44f;
+        internal const float FooterIconSize   = 26f;
+        internal const float FooterIconMargin = 16f;
 
         internal const float RowHeight    = 34f;
         internal const float RowGap       = 2f;

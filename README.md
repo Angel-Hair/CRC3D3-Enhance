@@ -54,7 +54,7 @@
    ```
 
 3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现
-   `CRC3D3 Enhance 1.0.0 loaded` 与 `[I18N] language=...`。
+   `CRC3D3 Enhance 1.0.5 loaded` 与 `[I18N] language=...`。
 4. 默认按 **F12** 打开菜单。
 
 安装包里只有这个插件目录，不会覆盖游戏的任何原始文件。
@@ -120,7 +120,7 @@ pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Deploy
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Pack
-# 产物：crc3d3-enhance-1.0.0.zip
+# 产物：crc3d3-enhance-1.0.5.zip
 ```
 
 ## 许可

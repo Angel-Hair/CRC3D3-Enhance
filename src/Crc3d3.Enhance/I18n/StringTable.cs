@@ -21,6 +21,21 @@ namespace Crc3d3.Enhance
                 // ---------------------------------------------------------- 应用
                 ["app.name"] = Row("CRC3D3体验增强插件", "CRC3D3 Enhance"),
 
+                // ---------------------------------------------------------- 关于页
+                ["about.title"] = Row("关于", "About"),
+                ["about.button.tip"] = Row("关于本插件", "About this plugin"),
+                ["about.card.links"] = Row("仓库链接", "Repository links"),
+                ["about.button.modRepo"] = Row("复制本 MOD 仓库链接", "Copy MOD repository link"),
+                ["about.button.localeRepo"] = Row("复制汉化 MOD 仓库链接", "Copy localization repository link"),
+                ["about.repo.mod"] = Row("本 MOD 仓库：{0}", "MOD repository: {0}"),
+                ["about.repo.locale"] = Row("汉化 MOD 仓库：{0}", "Localization repository: {0}"),
+                ["about.copied"] = Row("已复制仓库链接，请粘贴到浏览器中打开。", "Repository link copied. Paste it into your browser."),
+                ["about.copyFailed"] = Row("复制链接失败，请手动复制上方显示的地址。", "Failed to copy the link. Please copy the URL shown above manually."),
+                ["about.card.notice"] = Row("声明", "Notice"),
+                ["about.notice"] = Row(
+                    "本 MOD 与我制作的 CRC3D3 汉化 MOD 均为开源、免费项目。如果你是通过付费购买获得它们的，说明你被骗了！",
+                    "This MOD and my CRC3D3 Chinese localization MOD are both open-source, free projects. If you paid money to obtain them, you have been scammed!"),
+
                 // ---------------------------------------------------------- 配置文件说明
                 ["cfg.general.language"] = Row("界面语言：自动跟随系统，也可写 zh-CN 或 en。",
                     "Interface language: Auto follows the system, or set zh-CN / en."),

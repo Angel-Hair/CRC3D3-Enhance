@@ -55,6 +55,7 @@ namespace Crc3d3.Enhance
         private readonly GlobalStealthController _stealth;
         private readonly FovController _fov;
         private readonly List<ModPage> _pages = new List<ModPage>();
+        private readonly AboutPage _aboutPage = new AboutPage();
         private readonly List<HotkeyBinding> _hotkeys = new List<HotkeyBinding>();
         private readonly Dictionary<object, float> _drafts = new Dictionary<object, float>();
         private readonly Dictionary<object, NumberCache> _numbers = new Dictionary<object, NumberCache>();
@@ -64,6 +65,7 @@ namespace Crc3d3.Enhance
         private Vector2 _scroll;
         private float _contentHeight;
         private int _page;
+        private bool _showAbout = true;
         private bool _ownsCursor;
         private CursorLockMode _savedLock;
         private bool _savedVisible;
@@ -84,6 +86,8 @@ namespace Crc3d3.Enhance
 
         internal event Action Opened;
         internal event Action Closed;
+
+        private ModPage CurrentPage => _showAbout ? _aboutPage : _pages[_page];
 
         internal SettingsMenu(ModConfig config, FirstPersonController firstPerson, GlobalStealthController stealth,
             FovController fov)
@@ -420,7 +424,7 @@ namespace Crc3d3.Enhance
             float bodyTop = headerHeight + style.Unit(10f);
             float pageTitleHeight = style.Unit(Theme.PageTitleHeight);
 
-            GUI.Label(new Rect(contentX, bodyTop, contentWidth, pageTitleHeight), _pages[_page].Title,
+            GUI.Label(new Rect(contentX, bodyTop, contentWidth, pageTitleHeight), CurrentPage.Title,
                 style.PageTitle);
 
             Rect scrollRect = new Rect(contentX, bodyTop + pageTitleHeight, contentWidth,
@@ -462,8 +466,9 @@ namespace Crc3d3.Enhance
             for (int i = 0; i < _pages.Count; i++)
             {
                 Rect rect = new Rect(style.Unit(10f), y + i * step, sidebarWidth - style.Unit(20f), itemHeight);
-                if (DrawNavItem(rect, _pages[i].Title, i == _page))
+                if (DrawNavItem(rect, _pages[i].Title, !_showAbout && i == _page))
                 {
+                    _showAbout = false;
                     _page = i;
                     _scroll = Vector2.zero;
                     _contentHeight = 0f;
@@ -502,7 +507,7 @@ namespace Crc3d3.Enhance
             {
                 try
                 {
-                    _pages[_page].Draw(builder);
+                    CurrentPage.Draw(builder);
                 }
                 catch (Exception exception)
                 {
@@ -533,6 +538,33 @@ namespace Crc3d3.Enhance
                 _statusError ? style.Error : style.Status);
             GUI.Label(new Rect(width - contentX - style.Unit(240f), top, style.Unit(240f), footerHeight),
                 S.T("menu.footer.hint", _config.MenuHotkey.DisplayName()), style.StatusRight);
+            DrawAboutButton(top, footerHeight);
+        }
+
+        private void DrawAboutButton(float top, float footerHeight)
+        {
+            ModStyle style = _style;
+            float size = style.Unit(Theme.FooterIconSize);
+            float margin = style.Unit(Theme.FooterIconMargin);
+            Rect icon = new Rect(margin, top + (footerHeight - size) * 0.5f, size, size);
+            float padding = style.Unit(5f);
+            Rect hit = new Rect(icon.x - padding, icon.y - padding, icon.width + padding * 2f,
+                icon.height + padding * 2f);
+            Event current = Event.current;
+            bool hover = current != null && hit.Contains(current.mousePosition);
+            GUIContent content = PageBuilder.Content(string.Empty, S.T("about.button.tip"));
+            if (GUI.Button(hit, content, GUIStyle.none)) ToggleAbout();
+            Color color = _showAbout ? Theme.Accent : hover ? Theme.Text : Theme.TextMuted;
+            style.DrawAlertBadge(icon, color);
+        }
+
+        private void ToggleAbout()
+        {
+            _showAbout = !_showAbout;
+            _scroll = Vector2.zero;
+            _contentHeight = 0f;
+            _status = null;
+            _statusError = false;
         }
 
         private void DrawCaptureOverlay(float width, float height)

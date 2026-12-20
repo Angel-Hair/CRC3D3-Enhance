@@ -25,7 +25,7 @@ TABLE = os.path.join(SRC, 'Crc3d3.Enhance', 'I18n', 'StringTable.cs')
 LANG_FILE = os.path.join(SRC, 'Crc3d3.Enhance', 'I18n', 'Lang.cs')
 
 # key 的顶层前缀。新增前缀时这里要同步，否则第 4 条规则会漏检。
-KEY_PREFIXES = ('app', 'cfg', 'key', 'hk', 'game', 'menu', 'lang', 'sys', 'fp', 'fps', 'reason')
+KEY_PREFIXES = ('app', 'about', 'cfg', 'key', 'hk', 'game', 'menu', 'lang', 'sys', 'fp', 'fps', 'reason')
 KEY_RE = re.compile(r'^(?:' + '|'.join(KEY_PREFIXES) + r')\.[A-Za-z0-9._\-]+$')
 
 ROW_RE = re.compile(
