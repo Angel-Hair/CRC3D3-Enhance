@@ -32,7 +32,7 @@
 | 鼠标 | 转镜头，移动时身体跟随 | 只转玩家摄像头 |
 | A/D | 人物左右横移 | 旋转身体（速度可配置） |
 | W/S | 沿镜头方向 | 沿身体方向 |
-| 回中 | 不生效 | 生效（需开启） |
+| 回中 | 不生效 | 生效（需开启，鼠标静止触发） |
 
 ## 安装
 
@@ -54,7 +54,7 @@
    ```
 
 3. 启动游戏。日志在 `BepInEx\LogOutput.log`，应出现
-   `CRC3D3 Enhance 0.6.1 loaded` 与 `[I18N] language=...`。
+   `CRC3D3 Enhance 0.7.0 loaded` 与 `[I18N] language=...`。
 4. 默认按 **F12** 打开菜单。
 
 安装包里只有这个插件目录，不会覆盖游戏的任何原始文件。
@@ -84,6 +84,7 @@ src\Crc3d3.Enhance\
   Game\ViewRig.cs           镜头朝向与身体朝向的模型
   Game\MoveAdapter.cs       位移方向与转身
   Game\FirstPersonController.cs  第一人称会话、相机位姿、夜战固定机位
+  Game\FovController.cs           主相机 FOV（系统基线 + 第三人称/第一人称偏移）的唯一写入点
   Game\RomanceViewRig.cs          夜战基准位姿与相对偏移模型
   Game\ProtagonistVisibility.cs   主角渲染器可见性的唯一写入点
   Game\GlobalStealthController.cs 全局主角隐身（H）
@@ -119,7 +120,7 @@ pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Deploy
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<游戏目录>' -Pack
-# 产物：crc3d3-enhance-0.6.1.zip
+# 产物：crc3d3-enhance-0.7.0.zip
 ```
 
 ## 许可

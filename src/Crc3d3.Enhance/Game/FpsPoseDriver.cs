@@ -11,6 +11,8 @@ namespace Crc3d3.Enhance
         {
             try { FirstPersonController.Instance?.Present(); }
             catch (System.Exception exception) { Plugin.Log?.LogError(exception); }
+            try { Plugin.Instance?.Fov?.Tick(FirstPersonController.IsActive); }
+            catch (System.Exception exception) { Plugin.Log?.LogError(exception); }
             try { Plugin.Instance?.SyncVisibility(false); }
             catch (System.Exception exception) { Plugin.Log?.LogError(exception); }
         }

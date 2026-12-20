@@ -37,7 +37,14 @@ namespace Crc3d3.Enhance
         // 城市普通模式站定时冻结的身体朝向（只有这个模式需要它）
         private float _idleBodyYaw;
         private bool _wasMoving;
+
+        // 城市自由视角回中：只在鼠标静止够久后启动，缓出插值到 0。
         private bool _recentering;
+        private float _lastLookAt;
+        private float _recenterElapsed;
+        private float _recenterDuration;
+        private float _recenterStartOffset;
+        private float _recenterStartPitch;
 
         private float _headToEyeY;
 
@@ -45,7 +52,6 @@ namespace Crc3d3.Enhance
         private readonly RomanceViewRig _romanceView = new RomanceViewRig();
         private bool _romanceFixed;
 
-        private float _savedFov;
         private bool _nearClipWasEnabled;
         private float _savedNearClip;
         private CursorLockMode _savedLock;
@@ -148,7 +154,6 @@ namespace Crc3d3.Enhance
             FirstPersonController instance = Instance;
             if (instance == null || !instance._active || instance._mode != Mode.City) return;
             if (player == null || player.maid != instance._maid) return;
-            if (player.IsHoldingFollow) return; // 被伴侣拉着走时朝向由游戏驱动
             MoveAdapter.WriteBody(instance._maid, instance._rig.BodyYaw);
         }
 
@@ -432,16 +437,19 @@ namespace Crc3d3.Enhance
                 _hasFieldPose = true;
 
                 _rig.Reset(_maid.transform.eulerAngles.y);
+                // 牵手/抱臂时玩家是主导方，身体朝向由插件写入；进入第一人称时默认切到
+                // 自由视角（只在此刻执行一次），之后玩家可按 B 切回普通视角。
+                if (_config.AutoFreeLookInHolding.Value && IsHoldingNow(player))
+                    _rig.SetFreeLook(true);
                 _idleBodyYaw = _rig.BodyYaw;
                 _wasMoving = false;
-                _recentering = false;
+                ResetRecenter();
                 _romanceFixed = false;
 
                 _headToEyeY = _head != null
                     ? EyeHeightWorld() - (_head.position.y - _maid.transform.position.y)
                     : 0f;
 
-                _savedFov = _lens.fieldOfView;
                 _nearClipWasEnabled = _main.isNearClipUpdateEnabled;
                 _savedNearClip = _lens.nearClipPlane;
                 _main.isNearClipUpdateEnabled = false;
@@ -487,9 +495,8 @@ namespace Crc3d3.Enhance
 
                 _romanceFixed = false;
                 _romanceView.Reset();
-                _recentering = false;
+                ResetRecenter();
 
-                _savedFov = _lens.fieldOfView;
                 _nearClipWasEnabled = _main.isNearClipUpdateEnabled;
                 _savedNearClip = _lens.nearClipPlane;
                 _main.isNearClipUpdateEnabled = false;
@@ -527,7 +534,11 @@ namespace Crc3d3.Enhance
 
             PlayerMoveController player = GameProbe.Player;
             bool canLook = !_menuOpen && GameProbe.IsGameFocused && Cursor.lockState == CursorLockMode.Locked;
-            if (canLook) ApplyCityLook();
+            if (canLook)
+            {
+                ApplyCityLook();
+                ApplyFovWheel();
+            }
 
             if (_rig.FreeLook) UpdateCityFreeLook(deltaTime, canLook, player);
             else UpdateCityNormal(player);
@@ -549,11 +560,14 @@ namespace Crc3d3.Enhance
             float sensX = (_orbit != null ? _orbit.xSpeed * _orbit.invertXValue : 1f) * _config.Sensitivity.Value;
             float sensY = (_orbit != null ? _orbit.ySpeed * _orbit.invertYValue : 1f) * _config.Sensitivity.Value;
             _rig.AddLook(dx * sensX, -dy * sensY);
+            // 只有真实的鼠标视角输入才重置"鼠标静止"计时并打断回中。
+            _lastLookAt = Time.unscaledTime;
+            _recentering = false;
         }
 
         private void UpdateCityFreeLook(float deltaTime, bool canLook, PlayerMoveController player)
         {
-            if (canLook && player != null && !player.IsHoldingFollow)
+            if (canLook && player != null)
             {
                 float turn = _move.TurnDelta(MoveAdapter.ReadInput(player), deltaTime);
                 if (Mathf.Abs(turn) > 0.0001f) _rig.AddTurn(turn);
@@ -561,7 +575,8 @@ namespace Crc3d3.Enhance
 
             if (!_config.FullFreeLook.Value) _rig.ClampOffset(_config.YawLimit.Value);
             _rig.ClampPitch(_config.PitchUpLimit.Value, _config.PitchDownLimit.Value);
-            UpdateCityRecenter(deltaTime);
+            // 回中只以鼠标是否移动为触发：A/D 转身不重置计时，也不打断回中。
+            UpdateCityRecenter(canLook);
         }
 
         private void UpdateCityNormal(PlayerMoveController player)
@@ -584,28 +599,85 @@ namespace Crc3d3.Enhance
             }
             _rig.ClampPitch(85f, 85f);
             _recentering = false;
-            _rig.ResetIdle();
         }
 
-        private void UpdateCityRecenter(float deltaTime)
+        private void ResetRecenter()
         {
-            _rig.TickIdle(deltaTime);
-            if (!_config.Recenter.Value || _menuOpen)
+            _recentering = false;
+            _lastLookAt = Time.unscaledTime;
+            _recenterElapsed = 0f;
+            _recenterDuration = 0f;
+            _recenterStartOffset = 0f;
+            _recenterStartPitch = 0f;
+        }
+
+        /// <summary>
+        /// 城市自由视角回中：鼠标静止达到等待时间且存在待回正的偏角/俯仰时启动，
+        /// 以 EaseOut 曲线（速度逐渐变慢）在 angle/speed 秒内收回到 0。
+        /// 鼠标输入会打断并重置计时；A/D 转身不算鼠标活动，不打断也不重置。
+        /// </summary>
+        private void UpdateCityRecenter(bool canLook)
+        {
+            if (!_config.Recenter.Value || _menuOpen || !canLook)
             {
                 _recentering = false;
+                _lastLookAt = Time.unscaledTime;
                 return;
             }
 
-            bool wanted = _rig.IdleTime >= Mathf.Max(0f, _config.RecenterDelay.Value) &&
-                          (Mathf.Abs(_rig.Offset) > 0.5f ||
-                           (_config.RecenterPitch.Value && Mathf.Abs(_rig.ViewPitch) > 0.5f));
-            if (!wanted)
+            if (_recentering)
             {
-                _recentering = false;
+                _recenterElapsed += Time.unscaledDeltaTime;
+                float progress = _recenterDuration > 0f
+                    ? Mathf.Clamp01(_recenterElapsed / _recenterDuration)
+                    : 1f;
+                float eased = 1f - Mathf.Pow(1f - progress, 3f);
+                float remaining = 1f - eased;
+                bool withPitch = _config.RecenterPitch.Value;
+                float pitch = withPitch ? _recenterStartPitch * remaining : _rig.ViewPitch;
+                _rig.ApplyView(_rig.BodyYaw + _recenterStartOffset * remaining, pitch);
+                if (progress >= 1f)
+                {
+                    _rig.ApplyView(_rig.BodyYaw, withPitch ? 0f : _rig.ViewPitch);
+                    _recentering = false;
+                }
                 return;
             }
 
-            _recentering = _rig.StepRecenter(deltaTime, _config.RecenterSpeed.Value, _config.RecenterPitch.Value);
+            if (Time.unscaledTime - _lastLookAt < Mathf.Max(0f, _config.RecenterDelay.Value)) return;
+
+            float startOffset = _rig.Offset;
+            float startPitch = _rig.ViewPitch;
+            bool recenterPitch = _config.RecenterPitch.Value;
+            if (Mathf.Abs(startOffset) <= 0.5f && (!recenterPitch || Mathf.Abs(startPitch) <= 0.5f)) return;
+
+            _recenterStartOffset = startOffset;
+            _recenterStartPitch = startPitch;
+            _recenterElapsed = 0f;
+            float speed = Mathf.Max(10f, _config.RecenterSpeed.Value);
+            float angle = Mathf.Max(Mathf.Abs(startOffset), recenterPitch ? Mathf.Abs(startPitch) : 0f);
+            _recenterDuration = Mathf.Max(0.05f, angle / speed);
+            _recentering = true;
+        }
+
+        /// <summary>
+        /// 第一人称下用鼠标滚轮微调第一人称 FOV 偏移（每格 1°），持久化到配置；
+        /// 只改 System/FpFovOffset，不碰第三人称与游戏基线。
+        /// </summary>
+        private void ApplyFovWheel()
+        {
+            if (!_config.WheelFov.Value) return;
+            float scroll = Input.mouseScrollDelta.y;
+            if (!float.IsFinite(scroll) || Mathf.Abs(scroll) < 0.0001f) return;
+
+            int notches = Mathf.Abs(scroll) >= 0.99f ? Mathf.RoundToInt(Mathf.Abs(scroll)) : 1;
+            // 上滚（正值）= 拉近 = FOV 减小 = 偏移减小；下滚反之。
+            int step = scroll > 0f ? -notches : notches;
+            int current = _config.FpFovOffset.Value;
+            int next = Mathf.Clamp(current + step, FovController.MinOffset, FovController.MaxOffset);
+            if (next == current) return;
+            _config.FpFovOffset.Value = next;
+            _config.SaveIfNeeded();
         }
 
         // ------------------------------------------------------------------ 夜战
@@ -626,6 +698,7 @@ namespace Crc3d3.Enhance
                 ApplySensitivity(out float sensX, out float sensY);
                 _romanceView.AddLook(dx * sensX, -dy * sensY);
             }
+            if (canLook) ApplyFovWheel();
             _romanceView.ClampOffsets(_config.FullFreeLook.Value, _config.YawLimit.Value,
                 _config.PitchUpLimit.Value, _config.PitchDownLimit.Value);
 
@@ -669,6 +742,7 @@ namespace Crc3d3.Enhance
             bool enable = !_rig.FreeLook;
             _rig.SetFreeLook(enable);
             _recentering = false;
+            _lastLookAt = Time.unscaledTime;
             if (enable)
             {
                 _wasMoving = false;
@@ -719,8 +793,7 @@ namespace Crc3d3.Enhance
                 }
                 _main.isNearClipUpdateEnabled = false;
                 _lens.nearClipPlane = Mathf.Clamp(_config.NearClip.Value, 0.01f, 0.2f);
-                float desiredFov = _config.Fov.Value > 0f ? _config.Fov.Value : _savedFov;
-                if (Mathf.Abs(_lens.fieldOfView - desiredFov) > 0.01f) _lens.fieldOfView = desiredFov;
+                // FOV 由 FovController 在 Present 之后统一写入（系统基线 + 第一人称偏移）。
 
                 if (_mode == Mode.City) PresentCity();
                 else if (_mode == Mode.Romance) PresentRomance();
@@ -735,9 +808,7 @@ namespace Crc3d3.Enhance
 
         private void PresentCity()
         {
-            PlayerMoveController player = GameProbe.Player;
-            if (player == null || !player.IsHoldingFollow)
-                MoveAdapter.WriteBody(_maid, _rig.BodyYaw);
+            MoveAdapter.WriteBody(_maid, _rig.BodyYaw);
 
             Quaternion flat = Quaternion.Euler(0f, _rig.ViewYaw, 0f);
             Vector3 position = _head != null
@@ -862,8 +933,7 @@ namespace Crc3d3.Enhance
         internal void OnMenuOpened()
         {
             _menuOpen = true;
-            _recentering = false;
-            _rig.ResetIdle();
+            ResetRecenter();
             if (_ownsCursor)
             {
                 Cursor.lockState = CursorLockMode.None;
@@ -875,7 +945,7 @@ namespace Crc3d3.Enhance
         internal void OnMenuClosed()
         {
             _menuOpen = false;
-            _rig.ResetIdle();
+            ResetRecenter();
             if (!_active) return;
             if (_ownsCursor)
             {
@@ -901,7 +971,7 @@ namespace Crc3d3.Enhance
             _rig.SetFreeLook(false);
             _romanceFixed = false;
             _romanceView.Reset();
-            _recentering = false;
+            ResetRecenter();
 
             if (restoreCursor) RestoreCursor(stopMode == Mode.City);
             if (_main != null)
@@ -912,7 +982,6 @@ namespace Crc3d3.Enhance
                     if (_lens != null)
                     {
                         try { _lens.nearClipPlane = _savedNearClip; } catch { }
-                        try { _lens.fieldOfView = _savedFov; } catch { }
                     }
                 }
                 if (restoreCameraPose && _hasFieldPose)

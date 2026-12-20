@@ -234,7 +234,8 @@ namespace Crc3d3.Enhance
         }
 
         internal PageBuilder IntSlider(string label, string tooltip, int min, int max, ConfigEntry<int> entry,
-            string zeroText = null, Action<int> onChanged = null, bool deferred = false)
+            string zeroText = null, Action<int> onChanged = null, bool deferred = false,
+            Func<int, string> display = null)
         {
             if (entry == null) return this;
             Grid grid = EnsureGrid();
@@ -259,7 +260,9 @@ namespace Crc3d3.Enhance
                         if (onChanged != null) onChanged(next);
                     }
                 }
-                string text = next == 0 && !string.IsNullOrEmpty(zeroText) ? zeroText : next.ToString();
+                string text = display != null
+                    ? display(next)
+                    : next == 0 && !string.IsNullOrEmpty(zeroText) ? zeroText : next.ToString();
                 GUI.Label(grid.ValueRect(row), text, _style.ValueRight);
             });
             return this;

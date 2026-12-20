@@ -8,11 +8,12 @@ namespace Crc3d3.Enhance
     /// 普通模式：移动时身体跟随镜头；站定时身体冻结，镜头以 YawLimit 限位。
     /// 自由视角：鼠标只改镜头，A/D 只改身体；转身时镜头同增，偏角保持不变。
     /// 偏角 Offset = 镜头 − 身体，是回中唯一的目标量。
+    ///
+    /// 回中的触发与缓动在 FirstPersonController 里（依赖鼠标静止计时），这里只负责
+    /// 状态本身；首帧时间/进度不混进模型。
     /// </summary>
     internal sealed class ViewRig
     {
-        private float _idle;
-
         /// <summary>身体朝向。决定移动方向，也是牵手/抱臂的基准。</summary>
         internal float BodyYaw { get; private set; }
 
@@ -27,15 +28,12 @@ namespace Crc3d3.Enhance
 
         internal float Offset => Mathf.DeltaAngle(BodyYaw, ViewYaw);
 
-        internal float IdleTime => _idle;
-
         internal void Reset(float bodyYaw)
         {
             BodyYaw = Normalize(bodyYaw);
             ViewYaw = BodyYaw;
             ViewPitch = 0f;
             FreeLook = false;
-            _idle = 0f;
         }
 
         /// <summary>
@@ -47,14 +45,12 @@ namespace Crc3d3.Enhance
             if (value == FreeLook) return;
             BodyYaw = ViewYaw;
             FreeLook = value;
-            _idle = 0f;
         }
 
         internal void AddLook(float yawDelta, float pitchDelta)
         {
             ViewYaw = Normalize(ViewYaw + yawDelta);
             ViewPitch = Mathf.Clamp(ViewPitch + pitchDelta, -85f, 85f);
-            _idle = 0f;
         }
 
         /// <summary>转身：身体与镜头同增，偏角不变。</summary>
@@ -63,7 +59,6 @@ namespace Crc3d3.Enhance
             if (!float.IsFinite(degrees) || Mathf.Abs(degrees) < 0.0001f) return;
             BodyYaw = Normalize(BodyYaw + degrees);
             ViewYaw = Normalize(ViewYaw + degrees);
-            _idle = 0f;
         }
 
         internal void FollowView()
@@ -74,6 +69,13 @@ namespace Crc3d3.Enhance
         internal void SetBody(float yaw)
         {
             BodyYaw = Normalize(yaw);
+        }
+
+        /// <summary>按绝对角度写回镜头（回中用；俯仰受限位约束）。</summary>
+        internal void ApplyView(float viewYaw, float viewPitch)
+        {
+            ViewYaw = Normalize(viewYaw);
+            ViewPitch = Mathf.Clamp(viewPitch, -85f, 85f);
         }
 
         internal void ClampOffset(float limit)
@@ -87,37 +89,6 @@ namespace Crc3d3.Enhance
         internal void ClampPitch(float upLimit, float downLimit)
         {
             ViewPitch = Mathf.Clamp(ViewPitch, -Mathf.Clamp(upLimit, 0f, 85f), Mathf.Clamp(downLimit, 0f, 85f));
-        }
-
-        internal void ResetIdle()
-        {
-            _idle = 0f;
-        }
-
-        /// <summary>空闲计时只服务于回中，所以只在自由视角下累计。</summary>
-        internal void TickIdle(float deltaTime)
-        {
-            if (!FreeLook)
-            {
-                _idle = 0f;
-                return;
-            }
-            _idle += deltaTime;
-        }
-
-        /// <summary>把偏角按速度收回 0；返回是否仍在回中。</summary>
-        internal bool StepRecenter(float deltaTime, float speed, bool withPitch)
-        {
-            float step = Mathf.Max(10f, speed) * deltaTime;
-            ViewYaw = Mathf.MoveTowardsAngle(ViewYaw, BodyYaw, step);
-            if (withPitch) ViewPitch = Mathf.MoveTowards(ViewPitch, 0f, step);
-
-            bool done = Mathf.Abs(Offset) < 0.5f && (!withPitch || Mathf.Abs(ViewPitch) < 0.5f);
-            if (!done) return true;
-
-            ViewYaw = BodyYaw;
-            if (withPitch) ViewPitch = 0f;
-            return false;
         }
 
         internal static float Normalize(float angle)

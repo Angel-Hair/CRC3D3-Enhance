@@ -97,6 +97,22 @@ namespace Crc3d3.Enhance
             }
         }
 
+        /// <summary>游戏设置里的基线 FOV（Game.cameraFOV，35–65）。</summary>
+        internal static bool TryGetGameFov(out float fov)
+        {
+            fov = 0f;
+            try
+            {
+                ApplicationConfigManager manager = GameMain.ConfigManager;
+                if (manager == null || manager.game == null) return false;
+                float value = manager.game.cameraFOV;
+                if (!float.IsFinite(value) || value <= 0f) return false;
+                fov = value;
+                return true;
+            }
+            catch { return false; }
+        }
+
         private const float ChaseCheckInterval = 0.2f;
         private static float _chaseNextCheck;
         private static float _chaseLogAt;

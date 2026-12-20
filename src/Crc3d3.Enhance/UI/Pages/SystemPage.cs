@@ -44,6 +44,29 @@ namespace Crc3d3.Enhance
                 .ReadOnly(S.T("sys.vsync.label"), QualitySettings.vSyncCount.ToString())
                 .Hint(S.T("sys.fps.hint"));
 
+            FovController fov = page.Menu.Fov;
+            string baseFov = "-";
+            string tpsFov = "-";
+            string fpFov = "-";
+            if (fov != null && fov.TryGetBaseFov(out float baseValue))
+            {
+                baseFov = baseValue.ToString("0.#") + "°";
+                tpsFov = fov.EffectiveTpsFov.ToString("0.#") + "°";
+                fpFov = fov.EffectiveFpFov.ToString("0.#") + "°";
+            }
+
+            page.Card(S.T("sys.card.fov"))
+                .IntSlider(S.T("sys.tpsFovOffset.label"), S.T("sys.tpsFovOffset.tip"),
+                    FovController.MinOffset, FovController.MaxOffset, config.TpsFovOffset,
+                    S.T("sys.fov.follow"), null, false, OffsetText)
+                .IntSlider(S.T("sys.fpFovOffset.label"), S.T("sys.fpFovOffset.tip"),
+                    FovController.MinOffset, FovController.MaxOffset, config.FpFovOffset,
+                    S.T("sys.fov.follow"), null, false, OffsetText)
+                .ReadOnly(S.T("sys.fov.game"), baseFov)
+                .ReadOnly(S.T("sys.fov.tpsEffective"), tpsFov)
+                .ReadOnly(S.T("sys.fov.fpEffective"), fpFov)
+                .Hint(S.T("sys.fov.hint"));
+
             page.Card(S.T("sys.card.ui"))
                 .Slider(S.T("sys.uiScale.label"), S.T("sys.uiScale.tip"), 0.8f, 1.5f, config.UiScale,
                     "0.00", true)
@@ -57,6 +80,8 @@ namespace Crc3d3.Enhance
                 config.MaxFps.Value = 0;
                 config.FpsTextScale.Value = 1f;
                 config.ShowFps.Value = true;
+                config.TpsFovOffset.Value = 0;
+                config.FpFovOffset.Value = 0;
                 config.UiScale.Value = 1.25f;
                 config.FontScale.Value = 1.25f;
                 config.SaveIfNeeded();
@@ -64,6 +89,12 @@ namespace Crc3d3.Enhance
                 FpsCounterTweak.Apply(config);
                 page.Menu.SetStatus(S.T("sys.reset.done"));
             });
+        }
+
+        private static string OffsetText(int value)
+        {
+            if (value == 0) return S.T("sys.fov.follow");
+            return (value > 0 ? "+" : string.Empty) + value + "°";
         }
     }
 }

@@ -14,6 +14,7 @@ namespace Crc3d3.Enhance
         internal ModConfig ConfigModel;
         internal SettingsMenu Menu;
         internal FirstPersonController FirstPerson;
+        internal FovController Fov;
         internal GlobalStealthController Stealth;
         internal ProtagonistVisibility Visibility;
 
@@ -27,8 +28,9 @@ namespace Crc3d3.Enhance
                 FpsUnlocker.Initialize();
                 Visibility = new ProtagonistVisibility();
                 FirstPerson = new FirstPersonController(ConfigModel);
+                Fov = new FovController(ConfigModel);
                 Stealth = new GlobalStealthController(ConfigModel);
-                Menu = new SettingsMenu(ConfigModel, FirstPerson, Stealth);
+                Menu = new SettingsMenu(ConfigModel, FirstPerson, Stealth, Fov);
 
                 var driver = new GameObject("Crc3d3Enhance.Driver");
                 driver.hideFlags = HideFlags.HideAndDontSave;
@@ -58,6 +60,8 @@ namespace Crc3d3.Enhance
             try
             {
                 if (ConfigModel == null) return;
+                if (ConfigModel.PendingFovMigration && GameProbe.TryGetGameFov(out float gameFov))
+                    ConfigModel.CompleteFovMigration(gameFov);
                 Menu?.Tick();
                 FpsUnlocker.Tick(ConfigModel);
                 FpsCounterTweak.Tick(ConfigModel);
@@ -101,6 +105,7 @@ namespace Crc3d3.Enhance
                 SceneManager.activeSceneChanged -= OnSceneChanged;
                 FirstPerson?.StopExternally("fps.stop.pluginUnload");
                 Stealth?.StopExternally("pluginUnload");
+                Fov?.Restore();
                 Visibility?.RestoreAll();
                 Menu?.Dispose();
                 HarmonyPatches.Dispose();

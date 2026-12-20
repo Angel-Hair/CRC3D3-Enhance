@@ -10,7 +10,7 @@ namespace Crc3d3.Enhance
     internal sealed class ModConfig
     {
         /// <summary>当前配置结构版本，用于一次性迁移。改结构时 +1。</summary>
-        private const int CurrentRevision = 3;
+        private const int CurrentRevision = 4;
 
         /// <summary>旧插件标识，仅用于一次性迁移配置。</summary>
         private const string LegacyGuid = "crc3d3.modmenu";
@@ -31,8 +31,12 @@ namespace Crc3d3.Enhance
         internal readonly ConfigEntry<int> MaxFps;
         internal readonly ConfigEntry<float> FpsTextScale;
         internal readonly ConfigEntry<bool> ShowFps;
+        internal readonly ConfigEntry<int> TpsFovOffset;
+        internal readonly ConfigEntry<int> FpFovOffset;
 
         internal readonly ConfigEntry<bool> FirstPersonEnabled;
+        internal readonly ConfigEntry<bool> AutoFreeLookInHolding;
+        internal readonly ConfigEntry<bool> WheelFov;
         internal readonly ConfigEntry<string> ToggleKey;
         internal readonly ConfigEntry<string> FreeLookKey;
         internal readonly ConfigEntry<bool> FullFreeLook;
@@ -50,7 +54,6 @@ namespace Crc3d3.Enhance
         internal readonly ConfigEntry<float> OffsetZ;
         internal readonly ConfigEntry<int> HideMode;
         internal readonly ConfigEntry<float> BodySkinHidePercent;
-        internal readonly ConfigEntry<float> Fov;
         internal readonly ConfigEntry<float> Sensitivity;
         internal readonly ConfigEntry<float> NearClip;
         internal readonly ConfigEntry<bool> Debug;
@@ -66,6 +69,13 @@ namespace Crc3d3.Enhance
         private readonly HotkeyCache _stealthHotkey = new HotkeyCache();
         private readonly HotkeyCache _toggleHotkey = new HotkeyCache();
         private readonly HotkeyCache _freeLookHotkey = new HotkeyCache();
+
+        // 旧版 FirstPerson/Fov 是绝对值，换算成相对系统 FOV 的偏移需要等游戏配置就绪。
+        private ConfigEntry<float> _legacyFovEntry;
+        private float _pendingLegacyFov = -1f;
+
+        /// <summary>还有等待换算成偏移的旧版第一人称绝对 FOV。</summary>
+        internal bool PendingFovMigration => _pendingLegacyFov > 0f;
 
         private sealed class HotkeyCache
         {
@@ -126,9 +136,19 @@ namespace Crc3d3.Enhance
                     new AcceptableValueRange<float>(FpsCounterTweak.MinScale, FpsCounterTweak.MaxScale)));
             ShowFps = file.Bind("System", "ShowFps", true,
                 new ConfigDescription(T("cfg.system.showFps")));
+            TpsFovOffset = file.Bind("System", "TpsFovOffset", 0,
+                new ConfigDescription(T("cfg.system.tpsFovOffset"),
+                    new AcceptableValueRange<int>(FovController.MinOffset, FovController.MaxOffset)));
+            FpFovOffset = file.Bind("System", "FpFovOffset", 0,
+                new ConfigDescription(T("cfg.system.fpFovOffset"),
+                    new AcceptableValueRange<int>(FovController.MinOffset, FovController.MaxOffset)));
 
             FirstPersonEnabled = file.Bind("FirstPerson", "Enabled", true,
                 new ConfigDescription(T("cfg.fp.enabled")));
+            AutoFreeLookInHolding = file.Bind("FirstPerson", "AutoFreeLookInHolding", true,
+                new ConfigDescription(T("cfg.fp.autoFreeLookInHolding")));
+            WheelFov = file.Bind("FirstPerson", "WheelFov", true,
+                new ConfigDescription(T("cfg.fp.wheelFov")));
             ToggleKey = file.Bind("FirstPerson", "ToggleKey", "V",
                 new ConfigDescription(T("cfg.fp.toggleKey")));
             FreeLookKey = file.Bind("FirstPerson", "FreeLookKey", "B",
@@ -163,8 +183,6 @@ namespace Crc3d3.Enhance
                 new ConfigDescription(T("cfg.fp.hideMode"), new AcceptableValueRange<int>(0, 2)));
             BodySkinHidePercent = file.Bind("FirstPerson", "BodySkinHidePercent", 50f,
                 new ConfigDescription(T("cfg.fp.bodySkinHidePercent"), new AcceptableValueRange<float>(0f, 100f)));
-            Fov = file.Bind("FirstPerson", "Fov", 0f,
-                new ConfigDescription(T("cfg.fp.fov"), new AcceptableValueRange<float>(0f, 120f)));
             Sensitivity = file.Bind("FirstPerson", "Sensitivity", 1f,
                 new ConfigDescription(T("cfg.fp.sensitivity"), new AcceptableValueRange<float>(0.1f, 5f)));
             NearClip = file.Bind("FirstPerson", "NearClip", 0.05f,
@@ -181,6 +199,8 @@ namespace Crc3d3.Enhance
             }
 
             if (freshConfig) ImportLegacyConfig();
+
+            LoadLegacyFov(file);
 
             Migrate();
 
@@ -208,15 +228,40 @@ namespace Crc3d3.Enhance
         private static string T(string key) => S.T(key);
 
         /// <summary>
+        /// 读取旧版 FirstPerson/Fov（绝对角度）。只有在配置里确实存在时才读取，避免无端创建该键。
+        /// </summary>
+        private void LoadLegacyFov(ConfigFile file)
+        {
+            var definition = new ConfigDefinition("FirstPerson", "Fov");
+            if (!file.ContainsKey(definition)) return;
+            try
+            {
+                _legacyFovEntry = file.Bind("FirstPerson", "Fov", 0f,
+                    new ConfigDescription(T("cfg.fp.fov"), new AcceptableValueRange<float>(0f, 120f)));
+            }
+            catch
+            {
+                _legacyFovEntry = null;
+            }
+        }
+
+        /// <summary>
         /// 一次性迁移。只改仍是旧默认值的项，用户自己改过的配置不动。
         /// rev 1：自由视角键从鼠标左键改为 B（左键归还游戏，夜战推进对话不再被吞）。
         /// rev 2：删掉「夜战自动进入第一人称」，配置里残留的键一并清掉。
         /// rev 3：夜战第一人称默认自由视角，删除废弃的「夜战允许自由视角」开关，并清理残留的
         /// 「夜战自动进入第一人称」旧键。
+        /// rev 4：FOV 改为系统基线 + 偏移。旧 FirstPerson/Fov 是绝对值，需要 game.cameraFOV
+        /// 才能换算成 System/FpFovOffset，因此先记下待迁移值，等游戏配置就绪后由
+        /// <see cref="CompleteFovMigration"/> 完成（见 Plugin.UpdateFrame）。
         /// </summary>
         private void Migrate()
         {
-            if (ConfigRevision.Value >= CurrentRevision) return;
+            if (ConfigRevision.Value >= CurrentRevision)
+            {
+                RemoveLegacyKey("FirstPerson", "Fov");
+                return;
+            }
 
             int revision = ConfigRevision.Value;
             if (revision < 1 && IsLegacyFreeLookKey(FreeLookKey.Value)) FreeLookKey.Value = "B";
@@ -226,9 +271,44 @@ namespace Crc3d3.Enhance
                 RemoveLegacyKey("FirstPerson", "RomanceAutoEnter");
                 RemoveLegacyKey("FirstPerson", "RomanceFreeLook");
             }
+            if (revision < 4)
+            {
+                float legacy = _legacyFovEntry != null ? _legacyFovEntry.Value : 0f;
+                if (legacy > 0.01f)
+                {
+                    _pendingLegacyFov = legacy;
+                    // 先把已完成的旧迁移记下来；rev 4 等换算完成后再写。
+                    ConfigRevision.Value = 3;
+                    try { Source.Save(); } catch { }
+                    return;
+                }
+                RemoveLegacyKey("FirstPerson", "Fov");
+            }
 
             ConfigRevision.Value = CurrentRevision;
             try { Source.Save(); } catch { }
+        }
+
+        /// <summary>
+        /// 用游戏的 cameraFOV 把旧版绝对 FOV 换算成相对偏移并完成 rev 4 迁移。
+        /// 游戏配置尚不可读时返回 false，由调用方下一帧重试。
+        /// </summary>
+        internal bool CompleteFovMigration(float gameFov)
+        {
+            if (_pendingLegacyFov <= 0f) return false;
+            if (!float.IsFinite(gameFov) || gameFov <= 0f) return false;
+
+            float legacy = _pendingLegacyFov;
+            int offset = Mathf.Clamp(Mathf.RoundToInt(legacy - gameFov),
+                FovController.MinOffset, FovController.MaxOffset);
+            FpFovOffset.Value = offset;
+            _pendingLegacyFov = -1f;
+            RemoveLegacyKey("FirstPerson", "Fov");
+            ConfigRevision.Value = CurrentRevision;
+            try { Source.Save(); } catch { }
+            Plugin.Log?.LogInfo("[Config] migrated FirstPerson/Fov=" + legacy.ToString("0.##") +
+                               " to System/FpFovOffset=" + offset + " (game FOV=" + gameFov.ToString("0.##") + ")");
+            return true;
         }
 
         private void RemoveLegacyKey(string section, string key)

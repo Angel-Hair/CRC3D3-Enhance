@@ -33,7 +33,7 @@ All keys can be rebound on the **Hotkeys** page. Bindings are saved to `BepInEx\
 | Mouse | Turns the camera; the body follows while moving | Turns only the player camera |
 | A/D | Strafes the character left/right | Rotates the body (speed configurable) |
 | W/S | Along the camera direction | Along the body direction |
-| Recenter | Inactive | Active (must be enabled) |
+| Recenter | Inactive | Active (must be enabled; triggered by mouse stillness) |
 
 ## Installation
 
@@ -56,7 +56,7 @@ All keys can be rebound on the **Hotkeys** page. Bindings are saved to `BepInEx\
    ```
 
 3. Start the game. `BepInEx\LogOutput.log` should contain
-   `CRC3D3 Enhance 0.6.1 loaded` and `[I18N] language=...`.
+   `CRC3D3 Enhance 0.7.0 loaded` and `[I18N] language=...`.
 4. Press **F12** to open the menu.
 
 The archive only contains this plugin folder; no game file is overwritten.
@@ -93,6 +93,7 @@ src\Crc3d3.Enhance\
   Game\ViewRig.cs           Camera yaw vs. body yaw model
   Game\MoveAdapter.cs       Movement direction and turning
   Game\FirstPersonController.cs  Sessions, camera pose and the night-battle fixed camera
+  Game\FovController.cs          The single writer for camera FOV (game baseline + third/first-person offsets)
   Game\RomanceViewRig.cs        Base pose and relative-offset model for night-battle first person
   Game\ProtagonistVisibility.cs   The single writer for protagonist renderer visibility
   Game\GlobalStealthController.cs Global protagonist stealth (H)
@@ -129,7 +130,7 @@ Build the release archive:
 
 ```powershell
 pwsh -NoProfile -File .\build\build.ps1 -GameDir '<game dir>' -Pack
-# -> crc3d3-enhance-0.6.1.zip
+# -> crc3d3-enhance-0.7.0.zip
 ```
 
 ## License

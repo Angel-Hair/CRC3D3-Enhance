@@ -36,8 +36,12 @@ namespace Crc3d3.Enhance
                 .Slider(S.T("fp.backward.label"), S.T("fp.backward.tip"), 0.1f, 1f, config.BackwardSpeedScale,
                     "0.00x")
                 .Slider(S.T("fp.sensitivity.label"), S.T("fp.sensitivity.tip"), 0.1f, 5f, config.Sensitivity,
-                    "0.00x")
-                .Slider(S.T("fp.fov.label"), S.T("fp.fov.tip"), 0f, 120f, config.Fov, "0°");
+                    "0.00x");
+
+            page.Card(S.T("fp.card.controls"))
+                .Toggle(S.T("fp.autoFreeLook.label"), S.T("fp.autoFreeLook.tip"), config.AutoFreeLookInHolding)
+                .Toggle(S.T("fp.wheelFov.label"), S.T("fp.wheelFov.tip"), config.WheelFov)
+                .Hint(S.T("fp.wheelFov.hint"));
 
             page.Card(S.T("fp.card.recenter"))
                 .Toggle(S.T("fp.recenter.label"), S.T("fp.recenter.tip"), config.Recenter)
@@ -82,7 +86,8 @@ namespace Crc3d3.Enhance
                 config.OffsetZ.Value = 0f;
                 config.HideMode.Value = 0;
                 config.BodySkinHidePercent.Value = 50f;
-                config.Fov.Value = 0f;
+                config.AutoFreeLookInHolding.Value = true;
+                config.WheelFov.Value = true;
                 config.Sensitivity.Value = 1f;
                 config.NearClip.Value = 0.05f;
                 config.SaveIfNeeded();
